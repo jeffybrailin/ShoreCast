@@ -6,59 +6,64 @@
 
 /* ── CSS Design Tokens ───────────────────────────────── */
 :root {
-  /* Core palette */
-  --c-bg:        #F0F4F8;
-  --c-card:      rgba(255,255,255,0.85);
+  /* Core palette - Light */
+  --c-bg:        #FAFAFA;
+  --c-card:      rgba(255,255,255,0.7);
   --c-card-solid:#FFFFFF;
-  --c-border:    rgba(226,232,240,0.8);
-  --c-text:      #0D1B2A;
-  --c-muted:     #64748B;
-  --c-subtle:    #94A3B8;
-  --c-hover:     rgba(241,245,249,0.9);
+  --c-border:    rgba(0,0,0,0.06);
+  --c-text:      #09090B;
+  --c-muted:     #71717A;
+  --c-subtle:    #A1A1AA;
+  --c-hover:     rgba(0,0,0,0.03);
 
   /* Brand colors */
   --c-amber:     #F59E0B;
   --c-amber-2:   #FBBF24;
-  --c-ocean:     #0EA5E9;
-  --c-ocean-2:   #06B6D4;
+  --c-ocean:     #0284C7;
+  --c-ocean-2:   #0EA5E9;
   --c-green:     #10B981;
   --c-orange:    #F97316;
   --c-purple:    #8B5CF6;
   --c-red:       #EF4444;
 
   /* Gradients */
-  --g-brand:     linear-gradient(135deg, #F59E0B 0%, #06B6D4 100%);
-  --g-ocean:     linear-gradient(135deg, #0EA5E9 0%, #6366F1 100%);
+  --g-brand:     linear-gradient(135deg, #F59E0B 0%, #0EA5E9 100%);
+  --g-ocean:     linear-gradient(135deg, #0284C7 0%, #3B82F6 100%);
   --g-warm:      linear-gradient(135deg, #F59E0B 0%, #EF4444 100%);
-  --g-hero:      linear-gradient(135deg, #0F172A 0%, #1E3A5F 50%, #0C4A6E 100%);
+  --g-hero:      linear-gradient(135deg, #09090B 0%, #171717 50%, #0F172A 100%);
 
   /* Glass */
-  --glass-bg:    rgba(255,255,255,0.65);
+  --glass-bg:    rgba(255,255,255,0.7);
   --glass-bg-2:  rgba(255,255,255,0.4);
-  --glass-border:rgba(255,255,255,0.5);
-  --glass-shadow:0 8px 32px rgba(0,0,0,0.08);
+  --glass-border:rgba(255,255,255,0.4);
+  --glass-shadow:0 8px 32px rgba(0,0,0,0.04);
+  --glass-shadow-inner: inset 0 1px 0 rgba(255,255,255,0.8);
 
   /* Typography */
   --font-sans:   'Inter', system-ui, sans-serif;
-  --font-display:'Syne', system-ui, sans-serif;
+  --font-display:'Plus Jakarta Sans', system-ui, sans-serif;
   --font-mono:   'JetBrains Mono', monospace;
 }
 
 html.dark {
-  --c-bg:        #080F1A;
-  --c-card:      rgba(15,25,40,0.85);
-  --c-card-solid:#0F1928;
-  --c-border:    rgba(51,65,85,0.6);
-  --c-text:      #F1F5F9;
-  --c-muted:     #94A3B8;
-  --c-subtle:    #64748B;
-  --c-hover:     rgba(30,45,65,0.8);
+  /* Core palette - Dark */
+  --c-bg:        #09090B;
+  --c-card:      rgba(24,24,27,0.6);
+  --c-card-solid:#18181B;
+  --c-border:    rgba(255,255,255,0.08);
+  --c-text:      #FAFAFA;
+  --c-muted:     #A1A1AA;
+  --c-subtle:    #52525B;
+  --c-hover:     rgba(255,255,255,0.04);
+  
   --c-ocean:     #38BDF8;
-  --c-ocean-2:   #22D3EE;
-  --glass-bg:    rgba(15,25,40,0.7);
-  --glass-bg-2:  rgba(15,25,40,0.4);
-  --glass-border:rgba(51,65,85,0.4);
+  --c-ocean-2:   #7DD3FC;
+  
+  --glass-bg:    rgba(24,24,27,0.5);
+  --glass-bg-2:  rgba(24,24,27,0.3);
+  --glass-border:rgba(255,255,255,0.05);
   --glass-shadow:0 8px 32px rgba(0,0,0,0.4);
+  --glass-shadow-inner: inset 0 1px 0 rgba(255,255,255,0.05);
 }
 
 /* ── Base Reset ──────────────────────────────────────── */
@@ -77,17 +82,18 @@ html, body {
 /* ── Glassmorphism ───────────────────────────────────── */
 .glass {
   background: var(--glass-bg);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--c-border);
+  box-shadow: var(--glass-shadow), var(--glass-shadow-inner);
 }
 
 .glass-sm {
   background: var(--glass-bg-2);
-  backdrop-filter: blur(8px) saturate(150%);
-  -webkit-backdrop-filter: blur(8px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
   border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow-inner);
 }
 
 /* ── Scrollbar ───────────────────────────────────────── */
@@ -109,8 +115,25 @@ html, body {
   50%       { transform: translateY(-6px); }
 }
 @keyframes fade-up {
-  from { opacity: 0; transform: translateY(16px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes blob {
+  0% { transform: translate(0px, 0px) scale(1); }
+  33% { transform: translate(30px, -50px) scale(1.1); }
+  66% { transform: translate(-20px, 20px) scale(0.9); }
+  100% { transform: translate(0px, 0px) scale(1); }
+}
+
+.animate-blob {
+  animation: blob 7s infinite;
+}
+.animation-delay-2000 {
+  animation-delay: 2s;
+}
+.animation-delay-4000 {
+  animation-delay: 4s;
 }
 
 .thinking {
@@ -119,38 +142,47 @@ html, body {
   animation: shimmer 1.5s infinite;
 }
 
-.animate-fade-up { animation: fade-up 0.5s ease forwards; }
-.animate-float   { animation: float 3s ease-in-out infinite; }
+.animate-fade-up { animation: fade-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-float   { animation: float 4s ease-in-out infinite; }
 
 /* ── Gradient text ───────────────────────────────────── */
 .gradient-text {
-  background: linear-gradient(135deg, #F59E0B 0%, #06B6D4 100%);
+  background: var(--g-brand);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 /* ── Card hover lift ─────────────────────────────────── */
-.card-hover { transition: transform 0.2s ease, box-shadow 0.2s ease; }
-.card-hover:hover { transform: translateY(-3px); box-shadow: 0 16px 40px rgba(0,0,0,0.12); }
+.card-hover { 
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1); 
+}
+.card-hover:hover { 
+  transform: translateY(-4px); 
+  box-shadow: 0 20px 40px rgba(0,0,0,0.08); 
+}
+html.dark .card-hover:hover {
+  box-shadow: 0 20px 40px rgba(0,0,0,0.6);
+}
 
 /* ── Safe area ───────────────────────────────────────── */
 .safe-area-pb { padding-bottom: env(safe-area-inset-bottom, 0px); }
 
 /* ── MapLibre ────────────────────────────────────────── */
 .maplibregl-popup-content {
-  background: #0a0a0a !important;
-  color: #ffffff !important;
-  border: 1px solid #1a1a1a !important;
+  background: var(--c-card-solid) !important;
+  color: var(--c-text) !important;
+  border: 1px solid var(--c-border) !important;
   border-radius: 12px !important;
   padding: 12px !important;
   font-size: 13px;
+  box-shadow: 0 12px 24px rgba(0,0,0,0.1) !important;
 }
 .maplibregl-ctrl-attrib { display: none !important; }
 
 /* ── Theme transition ────────────────────────────────── */
 *, *::before, *::after {
   transition-property: background-color, border-color, color, fill, stroke;
-  transition-duration: 150ms;
-  transition-timing-function: ease;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }

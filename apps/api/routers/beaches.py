@@ -4,7 +4,8 @@ from services.open_meteo import get_marine_data, get_weather_data
 from services.suitability import calculate_suitability_score
 from services.incois import get_incois_alerts
 from services.overpass import query_amenities, query_tourist_attractions
-from data.beaches_india import BEACHES as MASTER_BEACHES, find_beach
+from data.beaches_india import BEACHES as MASTER_BEACHES, find_beach, get_beach_by_id
+from services.windows import build_live_report
 import asyncio, logging
 from typing import Optional
 
@@ -58,6 +59,19 @@ async def list_beaches(
                 min_score
             )
         return {"beaches": [dict(r) for r in rows], "source": "database"}
+
+
+@router.get("/live/{beach_id}")
+async def live_beach(beach_id: str, persona: str = Query("swim")):
+    beach = get_beach_by_id(beach_id)
+    if not beach:
+        return {"error": "Beach not found"}
+    marine, weather = await asyncio.gather(
+        get_marine_data(beach["lat"], beach["lon"], days=2),
+        get_weather_data(beach["lat"], beach["lon"], days=2),
+    )
+    report = build_live_report(beach, marine, weather, persona if persona in ("swim", "kids", "surf", "snorkel") else "swim")
+    return report
 
 
 @router.get("/beaches/{beach_id}")

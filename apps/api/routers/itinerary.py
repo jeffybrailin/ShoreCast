@@ -1,6 +1,6 @@
 """Itinerary management with agent mutation support."""
 import json, os, uuid, logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -79,6 +79,69 @@ def _build_days(days_count: int, interests: list[str], destination: str) -> list
         result.append({"date": str(today + timedelta(days=d)), "items": activities})
     return result
 
+def create_itinerary_record(user_id: str, title: str, destination: str, days: int = 3, interests: list | None = None) -> dict:
+    db = _load()
+    iid = str(uuid.uuid4())
+    day_plan = _build_days(days, interests or [], destination)
+    it = {
+        "id": iid, "user_id": user_id, "title": title,
+        "destination": destination, "status": "active",
+        "days": day_plan,
+        "days_count": days,
+        "mutations": [], "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    db[iid] = it
+    _save(db)
+    return it
+
+
+def mutate_itinerary_for_hazard(itinerary_id: str, hazard: dict, affected_item_ids: list | None = None) -> dict:
+    db = _load()
+    it = db.get(itinerary_id)
+    if not it:
+        return {"mutated_count": 0, "error": "missing"}
+    if affected_item_ids is None:
+        affected_item_ids = [
+            item["id"]
+            for day in it["days"]
+            for item in day["items"]
+            if item.get("weather_dependency") and item.get("status") == "scheduled"
+        ]
+    mutations = []
+    sev = hazard.get("max_severity", "MEDIUM")
+    msg = "Marine hazard alert"
+    if hazard.get("hazards"):
+        msg = hazard["hazards"][0].get("message", msg)
+    elif hazard.get("message"):
+        msg = hazard["message"]
+    for day in it["days"]:
+        for item in day["items"]:
+            if item["id"] not in affected_item_ids:
+                continue
+            if sev == "CRITICAL":
+                item["status"] = "cancelled"
+                action = "cancelled"
+            else:
+                try:
+                    t = datetime.strptime(item["time"], "%H:%M") + timedelta(hours=4)
+                    item["time"] = t.strftime("%H:%M")
+                except Exception:
+                    pass
+                item["status"] = "rescheduled"
+                action = "rescheduled"
+            item["agent_notes"] = f"Auto-{action} by Warden. Reason: {msg} (Severity: {sev})"
+            mutations.append({
+                "item_id": item["id"], "action": action, "reason": msg,
+                "agent": "warden", "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+    it["mutations"].extend(mutations)
+    if any(m["action"] == "cancelled" for m in mutations):
+        it["status"] = "emergency_pivoted"
+    db[itinerary_id] = it
+    _save(db)
+    return {"mutated_count": len(mutations), "mutations": mutations, "itinerary_status": it["status"]}
+
+
 @router.get("/user/{user_id}")
 async def list_itineraries(user_id: str):
     db = _load()
@@ -88,17 +151,7 @@ async def list_itineraries(user_id: str):
 
 @router.post("")
 async def create_itinerary(req: ItineraryCreate):
-    db = _load()
-    iid = str(uuid.uuid4())
-    it = {
-        "id": iid, "user_id": req.user_id, "title": req.title,
-        "destination": req.destination, "status": "active",
-        "days": _build_days(req.days, req.interests, req.destination),
-        "mutations": [], "created_at": datetime.now(timezone.utc).isoformat(),
-    }
-    db[iid] = it
-    _save(db)
-    return it
+    return create_itinerary_record(req.user_id, req.title, req.destination, req.days, req.interests)
 
 @router.get("/{itinerary_id}")
 async def get_itinerary(itinerary_id: str):
@@ -109,31 +162,10 @@ async def get_itinerary(itinerary_id: str):
 
 @router.post("/{itinerary_id}/agent-mutate")
 async def agent_mutate(itinerary_id: str, req: MutateRequest):
-    db = _load()
-    it = db.get(itinerary_id)
-    if not it: raise HTTPException(404, "Itinerary not found")
-    mutations = []
-    for day in it["days"]:
-        for item in day["items"]:
-            if item["id"] not in req.affected_item_ids: continue
-            sev = req.hazard.get("max_severity","MEDIUM")
-            if sev == "CRITICAL":
-                item["status"] = "cancelled"; action = "cancelled"
-            else:
-                from datetime import datetime as DT, timedelta as TD
-                try:
-                    t = DT.strptime(item["time"],"%H:%M") + TD(hours=4)
-                    item["time"] = t.strftime("%H:%M")
-                except Exception: pass
-                item["status"] = "rescheduled"; action = "rescheduled"
-            msg = req.hazard.get("hazards",[{}])[0].get("message","Marine hazard alert") if req.hazard.get("hazards") else "Marine hazard alert"
-            item["agent_notes"] = f"Auto-{action} by Marine Safety Agent. Reason: {msg} (Severity: {sev})"
-            mutations.append({"item_id":item["id"],"action":action,"reason":msg,"agent":"marine_safety_agent","timestamp":datetime.now(timezone.utc).isoformat()})
-    it["mutations"].extend(mutations)
-    if any(m["action"]=="cancelled" for m in mutations): it["status"] = "emergency_pivoted"
-    db[itinerary_id] = it
-    _save(db)
-    return {"mutated_count":len(mutations),"mutations":mutations,"itinerary_status":it["status"]}
+    result = mutate_itinerary_for_hazard(itinerary_id, req.hazard, req.affected_item_ids)
+    if result.get("error"):
+        raise HTTPException(404, "Itinerary not found")
+    return result
 
 @router.get("/{itinerary_id}/mutations")
 async def get_mutations(itinerary_id: str):

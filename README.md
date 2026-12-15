@@ -8,11 +8,11 @@
 |---|---|
 | Frontend | Next.js 15 (App Router) + Tailwind CSS + MapLibre GL JS |
 | Backend | FastAPI (Python 3.12, async) |
-| AI Agents | LangGraph + Groq Cloud (Llama 3.3) |
+| AI Agents | Coastal crew (Dispatcher, Hydrographer, Naturalist, Concierge, Warden, Navigator). Groq narrates when a free key is set |
 | Database | PostgreSQL 16 + PostGIS + pgvector |
 | Cache | Redis 7 |
 | Marine Data | Open-Meteo (free, no key needed) |
-| Safety Alerts | INCOIS API |
+| Safety Alerts | GDACS public RSS when an event is near the coast. Missing feeds add no penalty |
 | POI / Places | OpenStreetMap Overpass API |
 
 ## Quick Start
@@ -66,10 +66,16 @@ Frontend: http://localhost:3000
 - Real-time suitability scores overlaid on map
 - Click any beach for live telemetry panel
 
-### 🤖 Multi-Agent AI
-- **Planner Agent**: Parses natural language → queries Open-Meteo + OSM → builds itineraries
-- **Sentinel Agent**: Background loop monitoring all beaches for wave anomalies → triggers alerts
-- Tool streaming: watch the agent's thought process in real-time
+### Multi-agent crew
+One question runs six agents and streams each step to the chat:
+- **Dispatcher** reads the beach, the persona (swim, kids, surf, snorkel), and the task
+- **Hydrographer** pulls hourly Open-Meteo waves, period, wind, UV, and model sea level
+- **Naturalist** adds season and beach character from the catalog
+- **Concierge** asks OpenStreetMap for stays and sights, and the local emergency list when needed
+- **Warden** scores the hour and builds swim windows
+- **Navigator** writes the brief. With `GROQ_API_KEY` it rewrites that brief. Without a key the brief is still the live numbers
+
+The Warden then watches only the beaches you just asked about and pushes updates over the websocket. A saved itinerary is moved when the score drops under 45.
 
 ### 🎤 Voice Input
 - Native Web Speech API (free, no external service)
@@ -85,7 +91,7 @@ Multi-variable weighted score (0-100):
 - Wave height (35% weight) — Open-Meteo Marine API
 - Tide level (25% weight) — Open-Meteo Marine API
 - UV index (20% weight) — Open-Meteo Weather API
-- INCOIS alert severity (20% weight) — INCOIS API
+- Alert severity (20% weight) — only when a real feed such as GDACS reports one
 
 ## API Endpoints
 
@@ -94,6 +100,7 @@ GET  /                        # API info
 GET  /docs                    # Interactive Swagger UI
 GET  /api/beaches             # List all beaches with suitability scores
 GET  /api/beaches/{id}        # Beach detail with live marine data
+GET  /api/live/{id}           # Hourly swim windows and the Warden score
 GET  /api/marine?lat=&lon=    # Live marine + weather data for any coordinates
 GET  /api/pois?lat=&lon=      # Nearby hotels, restaurants, attractions
 POST /api/chat                # Non-streaming AI agent response
@@ -106,14 +113,17 @@ GET  /health                  # Health check
 ## Architecture
 
 ```
-[Browser] ──SSE──► [Next.js :3000] ──HTTP──► [FastAPI :8000]
-                                                    │
-                                         [LangGraph Orchestrator]
-                                         ├── Planner Agent ──► Open-Meteo / OSM
-                                         └── Sentinel Agent ──► INCOIS / Open-Meteo
-                                                    │
-                                         [PostgreSQL+PostGIS :5432]
-                                         [Redis :6379]
+[Browser] ──SSE + WebSocket──► [FastAPI :8000]
+                                    │
+                         Dispatcher
+                         ├── Hydrographer ──► Open-Meteo
+                         ├── Naturalist   ──► beach catalog
+                         ├── Concierge    ──► OpenStreetMap
+                         ├── Warden       ──► score + watch loop
+                         └── Navigator    ──► brief, optional Groq
+                                    │
+                         Postgres + Redis when they are running.
+                         Chat, watches, and itineraries also persist to JSON files.
 ```
 
 ## Environment Variables
@@ -122,9 +132,9 @@ Copy `.env.example` to `.env` in `apps/api/` and `apps/web/`.
 
 | Variable | Default | Required |
 |---|---|---|
-| DATABASE_URL | postgresql://shorecast:shorecast_secret@localhost:5432/shorecast | Yes |
-| REDIS_URL | redis://localhost:6379 | Yes |
-| GROQ_API_KEY | (empty) | No — falls back to stub LLM |
+| DATABASE_URL | postgresql://shorecast:shorecast_secret@localhost:5432/shorecast | No — the API keeps running and uses JSON files |
+| REDIS_URL | redis://localhost:6379 | No — forecasts are cached in memory |
+| GROQ_API_KEY | (empty) | No — Navigator still answers from the crew brief |
 | JWT_SECRET | shorecast_dev_secret | Yes (change in prod) |
 | NEXT_PUBLIC_API_URL | http://localhost:8000 | Yes |
 
@@ -133,7 +143,7 @@ Copy `.env.example` to `.env` in `apps/api/` and `apps/web/`.
 | Source | Data | Cost |
 |---|---|---|
 | Open-Meteo | Wave height, tide, UV, temperature, wind | Free, no key |
-| INCOIS | Indian coastal safety alerts, water quality | Free |
+| GDACS RSS | Cyclone and tsunami headlines near India | Free, no key |
 | OSM Overpass | Hotels, restaurants, tourist attractions | Free |
 | MapLibre + OpenMapTiles | Vector map tiles | Free |
 | Groq Cloud | LLM inference (Llama 3.3 70B) | Free tier |

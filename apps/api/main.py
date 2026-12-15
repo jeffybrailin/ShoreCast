@@ -52,7 +52,7 @@ async def root():
         "service": "Shorecast API",
         "version": "2.0.0",
         "docs": "/docs",
-        "agents": ["planner", "sentinel", "eco_tide", "logistics", "emergency"],
+        "agents": ["dispatcher", "hydrographer", "naturalist", "concierge", "warden", "navigator"],
         "data_sources": ["Open-Meteo", "INCOIS", "OpenStreetMap/Overpass", "Tide Windows"],
         "features": ["SOS Dispatch", "Itinerary Management", "Real-time WebSocket Alerts", "Emergency Registry"],
     }

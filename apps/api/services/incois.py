@@ -12,16 +12,7 @@ async def get_incois_alerts(lat: float, lon: float) -> list[dict]:
     if cached:
         return cached
 
-    # INCOIS public alerts fallback mock (realistic data)
-    mock = [
-        {
-            "source": "INCOIS",
-            "type": "HIGH_WAVE",
-            "severity": "MEDIUM",
-            "message": "Wave heights of 2-3m expected near the coast. Exercise caution near water.",
-            "valid_from": "2026-08-28T06:00:00+05:30",
-            "valid_to": "2026-08-28T18:00:00+05:30",
-        }
-    ]
-    await cache_set(cache_key, mock, ttl=1800)
-    return mock
+    # No stable public INCOIS JSON feed is wired here. An invented bulletin
+    # used to pull every suitability score down, so a missing feed is no alert.
+    await cache_set(cache_key, [], ttl=900)
+    return []

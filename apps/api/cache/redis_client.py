@@ -11,11 +11,19 @@ _redis: aioredis.Redis | None = None
 async def init_redis():
     global _redis
     settings = get_settings()
+    client = None
     try:
-        _redis = aioredis.from_url(settings.redis_url, decode_responses=True)
-        await _redis.ping()
+        client = aioredis.from_url(settings.redis_url, decode_responses=True)
+        await client.ping()
+        _redis = client
         logger.info("Redis connected")
     except Exception as e:
+        _redis = None
+        if client is not None:
+            try:
+                await client.aclose()
+            except Exception:
+                pass
         logger.warning(f"Redis unavailable (running without cache): {e}")
 
 
@@ -32,13 +40,20 @@ def get_redis() -> aioredis.Redis | None:
 async def cache_set(key: str, value: Any, ttl: int = 300):
     if _redis is None:
         return
-    await _redis.setex(key, ttl, json.dumps(value))
+    try:
+        await _redis.setex(key, ttl, json.dumps(value))
+    except Exception as exc:
+        logger.warning("Redis set skipped: %s", exc)
 
 
 async def cache_get(key: str) -> Optional[Any]:
     if _redis is None:
         return None
-    val = await _redis.get(key)
+    try:
+        val = await _redis.get(key)
+    except Exception as exc:
+        logger.warning("Redis get skipped: %s", exc)
+        return None
     if val:
         return json.loads(val)
     return None

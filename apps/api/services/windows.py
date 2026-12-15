@@ -1,0 +1,241 @@
+"""Hourly coastal windows from Open-Meteo. Shared by the crew and the live beach API."""
+from datetime import datetime
+
+WEST_FACING = {
+    "Maharashtra", "Goa", "Kerala", "Karnataka", "Gujarat",
+    "Lakshadweep", "Daman and Diu", "Diu", "Daman",
+}
+
+PERSONA_WAVE = {"kids": 1.7, "snorkel": 1.35, "swim": 1.0, "surf": 0.8}
+
+
+def facing_for(state: str) -> int:
+    if state and "Andaman" in state:
+        return 230
+    if state in WEST_FACING:
+        return 270
+    return 90
+
+
+def _angle_diff(a: float, b: float) -> float:
+    d = abs(a - b) % 360
+    return min(d, 360 - d)
+
+
+def is_onshore(wave_direction, facing: int):
+    if wave_direction is None:
+        return None
+    # Open-Meteo direction is where the waves come FROM.
+    # A west-facing beach is onshore when waves come from the west.
+    return _angle_diff(float(wave_direction), facing) < 70
+
+
+def _num(value, default=None):
+    if value is None:
+        return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _label(ts: str) -> str:
+    try:
+        return datetime.fromisoformat(ts).strftime("%a %H:%M")
+    except ValueError:
+        return ts
+
+
+def _hour_status(wave, period, uv, wind, precip, persona: str, onshore):
+    if precip is not None and precip >= 4:
+        return "closed", "heavy rain"
+
+    if persona == "surf":
+        if wave is None:
+            return "caution", "no wave reading"
+        period = period or 0
+        wind = wind or 0
+        if 0.8 <= wave <= 2.6 and period >= 7 and wind < 40:
+            side = "offshore" if onshore is False else "onshore" if onshore else "wind unknown"
+            status = "open" if onshore is False else "caution"
+            return status, f"{wave:.1f}m · {period:.0f}s · {side}"
+        return "closed", f"surf window missed ({wave:.1f}m)"
+
+    limits = {"kids": (0.6, 6, 20), "snorkel": (0.8, 8, 22), "swim": (1.3, 9, 35)}
+    max_wave, max_uv, max_wind = limits.get(persona, limits["swim"])
+    reasons = []
+    hard = False
+    soft = False
+    if wave is not None and wave > max_wave:
+        hard = wave > max_wave * 1.35
+        soft = not hard
+        reasons.append(f"waves {wave:.1f}m")
+    if uv is not None and uv > max_uv:
+        soft = True
+        reasons.append(f"UV {uv:.0f}")
+    if wind is not None and wind > max_wind:
+        soft = True
+        reasons.append(f"wind {wind:.0f} km/h")
+    if onshore and wave is not None and wave >= 1.1:
+        soft = True
+        reasons.append("onshore swell")
+    detail = ", ".join(reasons)
+    if hard:
+        return "closed", detail or "unsafe"
+    if soft:
+        return "caution", detail or "take care"
+    if wave is None:
+        return "caution", "waiting on a marine reading"
+    uv_bit = f" · UV {uv:.0f}" if uv is not None else ""
+    return "open", f"wave {wave:.1f}m{uv_bit}"
+
+
+def _group(hours: list[dict]) -> list[dict]:
+    groups = []
+    for hour in hours:
+        prev = groups[-1] if groups else None
+        contiguous = False
+        if prev:
+            try:
+                a = datetime.fromisoformat(prev["end_iso"])
+                b = datetime.fromisoformat(hour["iso"])
+                contiguous = abs((b - a).total_seconds()) <= 3600 * 1.5
+            except ValueError:
+                contiguous = False
+        if prev and prev["status"] == hour["status"] and contiguous and prev["hours"] < 6:
+            prev["end"] = hour["label"]
+            prev["end_iso"] = hour["iso"]
+            prev["hours"] += 1
+        else:
+            groups.append({
+                "start": hour["label"],
+                "end": hour["label"],
+                "start_iso": hour["iso"],
+                "end_iso": hour["iso"],
+                "status": hour["status"],
+                "reason": hour["reason"],
+                "hours": 1,
+            })
+    useful = [g for g in groups if g["status"] != "closed"]
+    chosen = useful[:6] if useful else groups[:4]
+    for group in chosen:
+        group.pop("end_iso", None)
+        group.pop("start_iso", None)
+    return chosen
+
+
+def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "swim") -> dict:
+    from services.suitability import calculate_suitability_score
+
+    persona = persona if persona in PERSONA_WAVE else "swim"
+    facing = facing_for(beach.get("state", ""))
+    marine = marine or {}
+    weather = weather or {}
+    marine_h = marine.get("hourly") or {}
+    weather_h = weather.get("hourly") or {}
+    times = marine_h.get("time") or weather_h.get("time") or []
+    weather_index = {t: i for i, t in enumerate(weather_h.get("time") or [])}
+
+    hours = []
+    sea_points = []
+    for i, ts in enumerate(times[:48]):
+        wi = weather_index.get(ts, i if i < len(weather_h.get("time") or []) else None)
+
+        def pick(bucket, key, idx):
+            arr = bucket.get(key) or []
+            if idx is None or idx >= len(arr):
+                return None
+            return _num(arr[idx])
+
+        wave = pick(marine_h, "wave_height", i)
+        period = pick(marine_h, "wave_period", i)
+        direction = pick(marine_h, "wave_direction", i)
+        sea = pick(marine_h, "sea_level_height_msl", i)
+        uv = pick(weather_h, "uv_index", wi)
+        wind = pick(weather_h, "wind_speed_10m", wi)
+        wind_dir = pick(weather_h, "wind_direction_10m", wi)
+        precip = pick(weather_h, "precipitation", wi)
+        shore = is_onshore(direction, facing)
+        status, reason = _hour_status(wave, period, uv, wind, precip, persona, shore)
+        hours.append({"iso": ts, "label": _label(ts), "status": status, "reason": reason})
+        if sea is not None:
+            sea_points.append({"time": _label(ts), "iso": ts, "height_m": round(sea, 2)})
+
+    now = hours[0] if hours else None
+    now_i = 0
+    wave_now = _num((marine_h.get("wave_height") or [None])[0])
+    period_now = _num((marine_h.get("wave_period") or [None])[0])
+    dir_now = _num((marine_h.get("wave_direction") or [None])[0])
+    swell_now = _num((marine_h.get("swell_wave_height") or [None])[0])
+    current_now = _num((marine_h.get("ocean_current_velocity") or [None])[0])
+    sea_now = _num((marine_h.get("sea_level_height_msl") or [None])[0])
+    uv_now = _num((weather_h.get("uv_index") or [None])[0])
+    temp_now = _num((weather_h.get("temperature_2m") or [None])[0])
+    wind_now = _num((weather_h.get("wind_speed_10m") or [None])[0])
+    gust_now = _num((weather_h.get("wind_gusts_10m") or [None])[0])
+    wind_dir_now = _num((weather_h.get("wind_direction_10m") or [None])[0])
+    shore_now = is_onshore(dir_now, facing)
+
+    tide_for_score = abs(sea_now) if sea_now is not None else 0.5
+    wave_for_score = (wave_now if wave_now is not None else 1.0) * PERSONA_WAVE[persona]
+    score = calculate_suitability_score(
+        wave_height=wave_for_score,
+        uv_index=uv_now if uv_now is not None else 3.0,
+        tide_level=min(tide_for_score, 5.0),
+        alert_severity="LOW",
+        wind_speed=wind_now or 0.0,
+    )
+    if shore_now and wave_now is not None and wave_now >= 1.4:
+        score["score"] = round(max(0.0, score["score"] - 8), 1)
+    if score["score"] >= 75:
+        score["category"] = "SAFE"
+        score["color"] = "#0ea5e9"
+    elif score["score"] >= 50:
+        score["category"] = "CAUTION"
+        score["color"] = "#f97316"
+    elif score["score"] >= 25:
+        score["category"] = "DANGER"
+        score["color"] = "#dc2626"
+    else:
+        score["category"] = "CRITICAL"
+        score["color"] = "#7c3aed"
+
+    lows = []
+    raw_sea = [_num(v) for v in (marine_h.get("sea_level_height_msl") or [])[:48]]
+    sea_times = times[:48]
+    for i in range(1, len(raw_sea) - 1):
+        if raw_sea[i] is None or raw_sea[i - 1] is None or raw_sea[i + 1] is None:
+            continue
+        if raw_sea[i] < raw_sea[i - 1] and raw_sea[i] < raw_sea[i + 1]:
+            lows.append({"time": _label(sea_times[i]), "height_m": round(raw_sea[i], 2)})
+
+    mocked = bool(marine.get("_mock") or weather.get("_mock"))
+    return {
+        "beach_id": beach.get("id"),
+        "name": beach.get("name"),
+        "state": beach.get("state"),
+        "persona": persona,
+        "facing_deg": facing,
+        "score": score,
+        "now": {
+            "time": now["label"] if now else None,
+            "status": now["status"] if now else "caution",
+            "reason": now["reason"] if now else "no hourly forecast",
+            "wave_height_m": None if wave_now is None else round(wave_now, 2),
+            "wave_period_s": None if period_now is None else round(period_now, 1),
+            "wave_direction_deg": None if dir_now is None else round(dir_now),
+            "swell_height_m": None if swell_now is None else round(swell_now, 2),
+            "current_mps": None if current_now is None else round(current_now, 2),
+            "sea_level_m": None if sea_now is None else round(sea_now, 2),
+            "uv_index": None if uv_now is None else round(uv_now, 1),
+            "temperature_c": None if temp_now is None else round(temp_now, 1),
+            "wind_speed_kmh": None if wind_now is None else round(wind_now, 1),
+            "wind_gusts_kmh": None if gust_now is None else round(gust_now, 1),
+            "wind_direction_deg": None if wind_dir_now is None else round(wind_dir_now),
+            "onshore": shore_now,
+        },
+        "windows": _group(hours),
+        "sea_level_lows": lows[:4],
+        "source": "sample" if mocked else "open-meteo",
+        "hour_index_checked": now_i,
+    }

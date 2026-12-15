@@ -4,6 +4,7 @@ import { ALL_BEACHES, getStates } from "@/lib/beaches-data";
 import BottomNav from "@/components/layout/BottomNav";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import ShorecatLogo from "@/components/ui/ShorecatLogo";
+import AlertBanner from "@/components/dashboard/AlertBanner";
 import Link from "next/link";
 import {
   Bot, Compass, Map, ShieldAlert, Search,
@@ -261,6 +262,7 @@ export default function DashboardPage() {
 
       {/* ── EXPLORE SECTION ─────────────────────────── */}
       <div id="explore-section" className="max-w-[1600px] mx-auto w-full px-4 md:px-10 mt-10 md:mt-16 flex flex-col gap-10">
+        <AlertBanner sessionId="global" />
 
         {/* Mobile Search */}
         <div className="md:hidden flex items-center gap-3 px-1 py-3 rounded-[1.5rem] shadow-sm"

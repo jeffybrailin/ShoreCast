@@ -17,6 +17,10 @@ dist/
 .env
 .env.local
 apps/api/.env
+apps/api/data/session_memory.json
+apps/api/data/watches.json
+apps/api/data/itineraries.json
+apps/api/data/*.tmp
 
 # OS / IDE
 .DS_Store

@@ -4,11 +4,22 @@ import { useState, useRef, useEffect } from "react";
 import { Send, Mic, MicOff, Waves, User, MapPin, AlertTriangle } from "lucide-react";
 import { streamChat } from "@/lib/api";
 import AgentThought from "./AgentThought";
+import { useWebSocket } from "@/hooks/useWebSocket";
+
+interface Thought {
+  type: string;
+  tool?: string;
+  input?: string;
+  agent?: string;
+  content?: string;
+  status?: string;
+  summary?: string;
+}
 
 interface Message {
   role: "user" | "assistant";
   content: string;
-  thoughts?: Array<{ type: string; tool?: string; input?: string; agent?: string; content?: string }>;
+  thoughts?: Thought[];
 }
 
 const QUICK_PROMPTS = [
@@ -79,23 +90,53 @@ export default function ChatInterface() {
   const [messages, setMessages] = useState<Message[]>([{
     role: "assistant",
     content:
-      "👋 Hi! I'm Shorecast's AI Agent — your coastal intelligence assistant.\n\n" +
-      "I know 112+ Indian beaches across all coastal states. Ask me about:\n" +
-      "🌊 Beach safety & live conditions\n" +
-      "🏨 Nearby hotels & restaurants\n" +
-      "🎯 Tourist attractions & activities\n" +
-      "📅 Best seasons & travel planning\n\n" +
-      "Try one of the quick prompts below, or just type your question!",
+      "Shorecast crew is on duty: Dispatcher, Hydrographer, Naturalist, Concierge, Warden, and Navigator.\n\n" +
+      "Ask about a beach and they will score the next hours from live marine data, then keep watching that beach.\n\n" +
+      "Try: Is Kudle Beach safe for a swim? or Plan 3 days in Gokarna.",
   }]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   const [noApi, setNoApi] = useState(false);
+  const [sessionId, setSessionId] = useState("web");
+  const [liveLine, setLiveLine] = useState("Crew idle");
+  const spoken = useRef<string>("");
+  const { lastMessage, connected } = useWebSocket(sessionId);
   const bottomRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<unknown>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+
+  useEffect(() => {
+    let id = localStorage.getItem("shorecast_session");
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem("shorecast_session", id);
+    }
+    setSessionId(id);
+  }, []);
+
+  useEffect(() => {
+    if (!lastMessage) return;
+    if (lastMessage.type === "conditions" && lastMessage.message) {
+      setLiveLine(String(lastMessage.message));
+    }
+    if ((lastMessage.type === "marine_alert" || lastMessage.type === "itinerary_mutated") && lastMessage.message) {
+      const text = String(lastMessage.message);
+      if (spoken.current === text) return;
+      spoken.current = text;
+      setMessages((prev) => [...prev, {
+        role: "assistant",
+        content: text,
+        thoughts: [{ type: "agent", agent: String(lastMessage.agent || "Warden"), status: "done", summary: "Live update" }],
+      }]);
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+      }
+    }
+  }, [lastMessage]);
 
   const startVoice = () => {
     if (typeof window === "undefined") return;
@@ -128,17 +169,24 @@ export default function ChatInterface() {
     setMessages((prev) => [...prev, assistantMsg]);
 
     try {
-      for await (const event of streamChat({ message: userMsg, session_id: "web_session_1", agent_mode: "planner" })) {
+      for await (const event of streamChat({ message: userMsg, session_id: sessionId, agent_mode: "crew" })) {
         if (event.type === "token") {
           setMessages((prev) => {
             const last = prev[prev.length - 1];
             return [...prev.slice(0, -1), { ...last, content: last.content + (event.content || "") }];
           });
-        } else if (["tool_start", "tool_end", "start"].includes(event.type)) {
+        } else if (event.type === "agent" || event.type === "start") {
           setMessages((prev) => {
             const last = prev[prev.length - 1];
-            return [...prev.slice(0, -1), { ...last, thoughts: [...(last.thoughts || []), event as NonNullable<Message["thoughts"]>[number]] }];
+            const thoughts = [...(last.thoughts || [])];
+            const idx = thoughts.findIndex((t) => t.type === "agent" && t.agent === event.agent && t.status === "start");
+            if (event.status === "done" && idx >= 0) thoughts[idx] = event as Thought;
+            else thoughts.push(event as Thought);
+            return [...prev.slice(0, -1), { ...last, thoughts }];
           });
+        } else if (event.type === "itinerary") {
+          const titled = event as { title?: string; destination?: string };
+          setLiveLine(`Watching ${titled.destination || titled.title || "the new plan"}`);
         }
       }
     } catch {
@@ -156,6 +204,13 @@ export default function ChatInterface() {
 
   return (
     <div className="flex flex-col h-full" style={{ background: "var(--c-bg)" }}>
+      <div className="px-4 pt-3">
+        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider"
+          style={{ color: "var(--c-muted)" }}>
+          <span className="w-1.5 h-1.5 rounded-full" style={{ background: connected ? "#22C55E" : "#F59E0B" }} />
+          {connected ? "Live" : "Connecting"} · {liveLine}
+        </div>
+      </div>
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
         {messages.map((msg, i) => (
           <MessageBubble key={i} msg={msg} loading={loading} isLast={i === messages.length - 1} />
@@ -214,7 +269,7 @@ export default function ChatInterface() {
           </button>
         </div>
         <p className="text-[10px] text-center mt-2 font-medium" style={{ color: "var(--c-subtle)" }}>
-          Powered by LangGraph · Groq Llama 3.3 · Open-Meteo · INCOIS · OpenStreetMap
+          Coastal crew · Open-Meteo · OpenStreetMap · Groq when a key is set
         </p>
       </div>
     </div>

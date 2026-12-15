@@ -1,3 +1,4 @@
+import time
 import httpx
 import logging
 from cache.redis_client import cache_get, cache_set
@@ -6,18 +7,34 @@ logger = logging.getLogger(__name__)
 
 OPEN_METEO_MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
 OPEN_METEO_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+_MEM: dict[str, tuple[float, dict]] = {}
+
+
+def _mem_get(key: str):
+    hit = _MEM.get(key)
+    if not hit:
+        return None
+    if time.time() > hit[0]:
+        _MEM.pop(key, None)
+        return None
+    return hit[1]
+
+
+def _mem_set(key: str, value: dict, ttl: int):
+    _MEM[key] = (time.time() + ttl, value)
 
 
 async def get_marine_data(lat: float, lon: float, days: int = 3) -> dict:
     cache_key = f"marine:{lat:.3f}:{lon:.3f}:{days}"
-    cached = await cache_get(cache_key)
+    cached = _mem_get(cache_key) or await cache_get(cache_key)
     if cached:
+        _mem_set(cache_key, cached, 600)
         return cached
 
     params = {
         "latitude": lat,
         "longitude": lon,
-        "hourly": "wave_height,wave_period,wave_direction,swell_wave_height,ocean_current_velocity",
+        "hourly": "wave_height,wave_period,wave_direction,swell_wave_height,ocean_current_velocity,sea_level_height_msl",
         "daily": "wave_height_max,wave_period_max",
         "forecast_days": days,
         "timezone": "Asia/Kolkata",
@@ -28,6 +45,7 @@ async def get_marine_data(lat: float, lon: float, days: int = 3) -> dict:
             resp = await client.get(OPEN_METEO_MARINE_URL, params=params)
             resp.raise_for_status()
             data = resp.json()
+            _mem_set(cache_key, data, 600)
             await cache_set(cache_key, data, ttl=600)
             return data
     except Exception as e:
@@ -37,14 +55,15 @@ async def get_marine_data(lat: float, lon: float, days: int = 3) -> dict:
 
 async def get_weather_data(lat: float, lon: float, days: int = 3) -> dict:
     cache_key = f"weather:{lat:.3f}:{lon:.3f}:{days}"
-    cached = await cache_get(cache_key)
+    cached = _mem_get(cache_key) or await cache_get(cache_key)
     if cached:
+        _mem_set(cache_key, cached, 600)
         return cached
 
     params = {
         "latitude": lat,
         "longitude": lon,
-        "hourly": "uv_index,temperature_2m,wind_speed_10m,precipitation",
+        "hourly": "uv_index,temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation",
         "daily": "uv_index_max,temperature_2m_max,wind_speed_10m_max",
         "forecast_days": days,
         "timezone": "Asia/Kolkata",
@@ -55,6 +74,7 @@ async def get_weather_data(lat: float, lon: float, days: int = 3) -> dict:
             resp = await client.get(OPEN_METEO_WEATHER_URL, params=params)
             resp.raise_for_status()
             data = resp.json()
+            _mem_set(cache_key, data, 600)
             await cache_set(cache_key, data, ttl=600)
             return data
     except Exception as e:

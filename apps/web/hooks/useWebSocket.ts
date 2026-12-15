@@ -12,7 +12,9 @@ export function useWebSocket(sessionId: string) {
   const connect = useCallback(() => {
     if (typeof window === "undefined") return;
     try {
-      const ws = new WebSocket(`ws://localhost:8000/ws/alerts/${sessionId}`);
+      const httpBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+      const wsBase = httpBase.replace(/^http/, "ws");
+      const ws = new WebSocket(`${wsBase}/ws/alerts/${sessionId}`);
       wsRef.current = ws;
       ws.onopen = () => { setConnected(true); };
       ws.onclose = () => {

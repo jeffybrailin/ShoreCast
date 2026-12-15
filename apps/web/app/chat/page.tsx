@@ -26,7 +26,7 @@ export default function ChatPage() {
             <div className="flex items-center gap-1.5">
               <div className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
               <p className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "var(--c-muted)" }}>
-                Planner Agent Active
+                Coastal crew live
               </p>
             </div>
           </div>

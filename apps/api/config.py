@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60
     allowed_origins: list[str] = ["http://localhost:3000"]
-    sentinel_interval_seconds: int = 30
+    sentinel_interval_seconds: int = 45
     suitability_wave_weight: float = 0.35
     suitability_uv_weight: float = 0.20
     suitability_tide_weight: float = 0.25

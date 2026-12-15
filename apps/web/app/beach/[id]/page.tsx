@@ -4,30 +4,9 @@ import ThemeToggle from "@/components/ui/ThemeToggle";
 import {
   ArrowLeft, Waves, MessageSquare, Hotel, UtensilsCrossed,
   Landmark, Star, MapPin, Calendar, Tag, ExternalLink,
-  Wind, Thermometer, Sun, Activity, Sailboat, PersonStanding,
 } from "lucide-react";
 import Link from "next/link";
-
-interface TideEntry { time: string; height_m: number; activity: string; Icon: React.ElementType; color: string }
-
-function generateTides(score: number): { date: string; tides: TideEntry[] }[] {
-  const today = new Date();
-  return Array.from({ length: 3 }, (_, dayIdx) => {
-    const d = new Date(today);
-    d.setDate(d.getDate() + dayIdx);
-    const label = dayIdx === 0 ? "Today" : dayIdx === 1 ? "Tomorrow"
-      : d.toLocaleDateString("en-IN", { weekday: "short", month: "short", day: "numeric" });
-    const base = 0.6 + (score / 200);
-    return {
-      date: label,
-      tides: [
-        { time: "06:00", height_m: parseFloat((base + 0.8).toFixed(2)), activity: "Surfing",  Icon: Activity,        color: "#F59E0B" },
-        { time: "12:30", height_m: parseFloat((base - 0.3).toFixed(2)), activity: "Swimming", Icon: PersonStanding,  color: "#06B6D4" },
-        { time: "19:00", height_m: parseFloat((base + 1.1).toFixed(2)), activity: "Kayaking", Icon: Sailboat,        color: "#8B5CF6" },
-      ],
-    };
-  });
-}
+import LiveConditions from "@/components/beach/LiveConditions";
 
 function NearbyCard({ item, color, icon: Icon }: {
   item: { name: string; type: string; rating: number; distance: string; description: string; mapsQuery: string };
@@ -87,18 +66,10 @@ export default async function BeachDetailPage({ params }: { params: Promise<{ id
   const beach = getBeachById(id) ?? ALL_BEACHES[0];
 
   const score = beach.suitability_score;
-  const tides = generateTides(score);
   const { hotels, restaurants, famousPlaces } = beach.nearby;
 
   const scoreColor = score >= 75 ? "#10B981" : score >= 50 ? "#F97316" : "#EF4444";
   const scoreLabel = score >= 75 ? "SAFE" : score >= 50 ? "CAUTION" : "DANGER";
-
-  const miniStats = [
-    { label: "Wave Height", value: (1.2 + score / 100).toFixed(1), unit: "m",     Icon: Waves,       color: "#06B6D4" },
-    { label: "Wind Speed",  value: String(15 + Math.floor((100 - score) / 5)),     unit: "km/h", Icon: Wind,        color: "#8B5CF6" },
-    { label: "UV Index",    value: String(Math.floor(3 + (100 - score) / 20)),     unit: "",     Icon: Sun,         color: "#F59E0B" },
-    { label: "Temp",        value: String(26 + Math.floor(score / 20)),             unit: "°C",   Icon: Thermometer, color: "#EF4444" },
-  ];
 
   return (
     <div className="min-h-screen" style={{ background: "var(--c-bg)" }}>
@@ -172,72 +143,7 @@ export default async function BeachDetailPage({ params }: { params: Promise<{ id
           ))}
         </div>
 
-        {/* Mini stats */}
-        <div className="grid grid-cols-4 gap-2">
-          {miniStats.map(({ label, value, unit, Icon, color }) => (
-            <div key={label} className="rounded-2xl p-3 text-center glass"
-              style={{ border: "1px solid var(--c-border)" }}>
-              <div className="flex justify-center mb-2">
-                <div className="w-7 h-7 rounded-xl flex items-center justify-center" style={{ background: `${color}18` }}>
-                  <Icon className="w-3.5 h-3.5" style={{ color }} />
-                </div>
-              </div>
-              <p className="text-base font-black" style={{ fontFamily: "var(--font-display)", color: "var(--c-text)" }}>
-                {value}<span className="text-xs font-normal" style={{ color: "var(--c-muted)" }}>{unit}</span>
-              </p>
-              <p className="text-[8px] uppercase tracking-wider mt-0.5" style={{ color: "var(--c-muted)" }}>{label}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Suitability bar */}
-        <div className="rounded-2xl p-4" style={{ background: "var(--c-card)", border: "1px solid var(--c-border)" }}>
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-black uppercase tracking-wide" style={{ color: "var(--c-text)" }}>Suitability Score</p>
-            <span className="text-xl font-black" style={{ fontFamily: "var(--font-display)", color: scoreColor }}>
-              {score}<span className="text-sm font-normal">/100</span>
-            </span>
-          </div>
-          <div className="w-full h-2.5 rounded-full overflow-hidden" style={{ background: "var(--c-hover)" }}>
-            <div className="h-full rounded-full transition-all duration-700"
-              style={{ width: `${score}%`, background: scoreColor }} />
-          </div>
-          <p className="text-[10px] mt-2" style={{ color: "var(--c-muted)" }}>
-            {score >= 75 ? "Excellent conditions for swimming, water sports, and beach activities."
-              : score >= 50 ? "Moderate conditions — exercise caution, especially for children and non-swimmers."
-              : "Poor conditions — avoid entering the water. Strong currents or rough seas."}
-          </p>
-        </div>
-
-        {/* Tides */}
-        <div>
-          <h2 className="text-sm font-black uppercase tracking-wide mb-3 flex items-center gap-2"
-            style={{ fontFamily: "var(--font-display)", color: "var(--c-text)" }}>
-            <Waves className="w-4 h-4" style={{ color: "#06B6D4" }} /> Tide Windows
-          </h2>
-          <div className="space-y-3">
-            {tides.map((day) => (
-              <div key={day.date}>
-                <p className="text-xs font-bold mb-2" style={{ color: "var(--c-muted)" }}>{day.date}</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {day.tides.map((t) => (
-                    <div key={t.time} className="rounded-2xl p-3 text-center glass"
-                      style={{ border: "1px solid var(--c-border)" }}>
-                      <div className="flex justify-center mb-2">
-                        <div className="w-7 h-7 rounded-xl flex items-center justify-center" style={{ background: `${t.color}18` }}>
-                          <t.Icon className="w-3.5 h-3.5" style={{ color: t.color }} />
-                        </div>
-                      </div>
-                      <p className="text-xs font-bold font-mono" style={{ color: "var(--c-text)" }}>{t.time}</p>
-                      <p className="text-xs font-semibold" style={{ color: "#06B6D4" }}>{t.height_m}m</p>
-                      <p className="text-[9px] mt-0.5" style={{ color: "var(--c-muted)" }}>{t.activity}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <LiveConditions beachId={beach.id} />
 
         {/* ── NEARBY HOTELS ──────────────────────────────── */}
         <div>

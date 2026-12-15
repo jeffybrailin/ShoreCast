@@ -1,4 +1,4 @@
-﻿# Shorecast 🌊 — Agentic AI Coastal Safety Platform
+﻿# Shorecast  - Agentic AI Coastal Safety Platform
 
 > A production-grade, multi-agent AI platform for real-time coastal safety, marine intelligence, and travel planning. 100% free-tier infrastructure.
 
@@ -60,7 +60,7 @@ Frontend: http://localhost:3000
 
 ## Features
 
-### 🗺️ Geospatial Dashboard
+###  Geospatial Dashboard
 - MapLibre GL JS with OpenMapTiles (free, no billing)
 - Color-coded beach suitability nodes (blue/orange gradient — colorblind friendly)
 - Real-time suitability scores overlaid on map
@@ -77,16 +77,16 @@ One question runs six agents and streams each step to the chat:
 
 The Warden then watches only the beaches you just asked about and pushes updates over the websocket. A saved itinerary is moved when the score drops under 45.
 
-### 🎤 Voice Input
+###  Voice Input
 - Native Web Speech API (free, no external service)
 - Speak: "Is Marina Beach safe tomorrow?" → agent responds with full analysis
 
-### 🔐 Session Governance
+###  Session Governance
 - JWT auth with Redis-backed session tracking
 - Anomalous location detection (>500km shift → force logout)
 - Redis pub/sub for real-time alert broadcasting
 
-### 📊 Suitability Engine
+###  Suitability Engine
 Multi-variable weighted score (0-100):
 - Wave height (35% weight) — Open-Meteo Marine API
 - Tide level (25% weight) — Open-Meteo Marine API

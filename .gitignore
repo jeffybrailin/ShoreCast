@@ -20,6 +20,11 @@ apps/api/.env
 apps/api/data/session_memory.json
 apps/api/data/watches.json
 apps/api/data/itineraries.json
+apps/api/data/sessions.json
+apps/api/data/alerts.json
+apps/api/data/baselines.json
+apps/api/data/agent_runs.json
+apps/api/data/lease.json
 apps/api/data/*.tmp
 
 # OS / IDE

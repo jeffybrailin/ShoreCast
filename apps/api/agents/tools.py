@@ -44,17 +44,27 @@ def get_beach_conditions(lat: float, lon: float, beach_name: str = "") -> dict:
             get_incois_alerts(lat, lon),
         ))
     finally: loop.close()
-    wh = (marine or {}).get("hourly",{}).get("wave_height",[1.0])
-    uv = (weather or {}).get("hourly",{}).get("uv_index",[3.0])
-    ws = (weather or {}).get("hourly",{}).get("wind_speed_10m",[10.0])
-    tp = (weather or {}).get("hourly",{}).get("temperature_2m",[28.0])
-    cw,cu,cws,ct = (wh[0] if wh else 1.0),(uv[0] if uv else 3.0),(ws[0] if ws else 10.0),(tp[0] if tp else 28.0)
+    wh = (marine or {}).get("hourly", {}).get("wave_height") or []
+    if not isinstance(marine, dict) or marine.get("ok") is False or not wh or not isinstance(wh[0], (int, float)):
+        return {
+            "beach_name": beach_name or f"({lat},{lon})",
+            "available": False,
+            "suitability": None,
+            "error": (marine or {}).get("error") if isinstance(marine, dict) else "forecast unavailable",
+        }
+    uv = (weather or {}).get("hourly", {}).get("uv_index") or []
+    ws = (weather or {}).get("hourly", {}).get("wind_speed_10m") or []
+    tp = (weather or {}).get("hourly", {}).get("temperature_2m") or []
+    cw = wh[0]
+    cu = uv[0] if uv and isinstance(uv[0], (int, float)) else 0.0
+    cws = ws[0] if ws and isinstance(ws[0], (int, float)) else 0.0
+    ct = tp[0] if tp and isinstance(tp[0], (int, float)) else None
     sev = (alerts[0]["severity"] if alerts else "LOW") if not isinstance(alerts, Exception) else "LOW"
     score = calculate_suitability_score(wave_height=cw, uv_index=cu, alert_severity=sev)
     return {
         "beach_name": beach_name or f"({lat},{lon})",
         "suitability": score, "lat": lat, "lon": lon,
-        "marine": {"wave_height_m": round(cw,2), "swell_height_m": (marine or {}).get("hourly",{}).get("swell_wave_height",[0.5])[0] if not isinstance(marine,Exception) else 0.5},
+        "marine": {"wave_height_m": round(cw, 2), "swell_height_m": ((marine.get("hourly") or {}).get("swell_wave_height") or [None])[0]},
         "weather": {"uv_index": cu, "temperature_c": ct, "wind_speed_kmh": cws},
         "alerts": alerts if not isinstance(alerts, Exception) else [],
     }

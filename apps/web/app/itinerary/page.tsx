@@ -5,9 +5,7 @@ import BottomNav from "@/components/layout/BottomNav";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import Link from "next/link";
 import { Waves } from "lucide-react";
-
-const API = "http://localhost:8000";
-const USER_ID = "demo_user";
+import { apiBase, authorizedSession, ensureSession, sessionHeaders } from "@/lib/session";
 
 interface ActivityItem { id: string; time: string; activity: string; location: string; status: string; agent_notes: string | null; weather_dependency: boolean }
 interface ItineraryDay { date: string; items: ActivityItem[] }
@@ -30,14 +28,22 @@ export default function ItineraryPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [form, setForm] = useState({ title: "", destination: "Goa", days: 3, interests: ["family"] });
 
   const load = async () => {
     try {
-      const r = await fetch(`${API}/api/itinerary/user/${USER_ID}`);
-      const d = await r.json();
-      setItineraries(d.itineraries || []);
-    } catch { /* offline */ }
+      const session = await authorizedSession();
+      const response = await fetch(`${apiBase()}/api/itinerary/user/${session.sessionId}`, {
+        headers: sessionHeaders(session.sessionId, session.token),
+      });
+      if (!response.ok) throw new Error("Plans could not be loaded");
+      const data = await response.json();
+      setItineraries(data.itineraries || []);
+      setLoadError("");
+    } catch {
+      setLoadError("Plans could not be loaded. Start the API, then refresh.");
+    }
     setLoading(false);
   };
 
@@ -47,10 +53,13 @@ export default function ItineraryPage() {
     if (!form.title) return;
     setCreating(true);
     try {
-      const r = await fetch(`${API}/api/itinerary`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: USER_ID, ...form }),
+      const session = await ensureSession();
+      const r = await fetch(`${apiBase()}/api/itinerary`, {
+        method: "POST",
+        headers: sessionHeaders(session.sessionId, session.token),
+        body: JSON.stringify(form),
       });
+      if (!r.ok) throw new Error("create failed");
       const it = await r.json();
       setItineraries(prev => [it, ...prev]);
       setShowCreate(false);
@@ -133,6 +142,9 @@ export default function ItineraryPage() {
         )}
 
         {loading && <p className="text-sm text-center py-8" style={{ color: "var(--c-muted)" }}>Loading itineraries...</p>}
+        {!loading && loadError && (
+          <p className="text-sm text-center py-4" style={{ color: "#EA580C" }}>{loadError}</p>
+        )}
 
         {!loading && itineraries.length === 0 && !showCreate && (
           <div className="text-center py-12 space-y-3">

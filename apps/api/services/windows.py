@@ -124,6 +124,65 @@ def _group(hours: list[dict]) -> list[dict]:
     return chosen
 
 
+def _forecast_ok(marine: dict) -> bool:
+    if not isinstance(marine, dict) or marine.get("_mock") or marine.get("ok") is False:
+        return False
+    hourly = marine.get("hourly") or {}
+    times = hourly.get("time") or []
+    waves = hourly.get("wave_height") or []
+    if not isinstance(times, list) or not isinstance(waves, list):
+        return False
+    if len(times) < 6 or len(waves) < 6:
+        return False
+    numbers = [value for value in waves[:24] if isinstance(value, (int, float)) and not isinstance(value, bool)]
+    return len(numbers) >= 4
+
+
+def _empty_now() -> dict:
+    return {
+        "time": None,
+        "status": "unknown",
+        "reason": "no forecast",
+        "wave_height_m": None,
+        "wave_period_s": None,
+        "wave_direction_deg": None,
+        "swell_height_m": None,
+        "current_mps": None,
+        "sea_level_m": None,
+        "uv_index": None,
+        "temperature_c": None,
+        "wind_speed_kmh": None,
+        "wind_gusts_kmh": None,
+        "wind_direction_deg": None,
+        "onshore": None,
+    }
+
+
+def _unavailable_report(beach: dict, marine: dict, weather: dict, persona: str, reason: str) -> dict:
+    marine = marine or {}
+    weather = weather or {}
+    return {
+        "available": False,
+        "beach_id": beach.get("id"),
+        "name": beach.get("name"),
+        "state": beach.get("state"),
+        "persona": persona,
+        "facing_deg": facing_for(beach.get("state", "")),
+        "score": None,
+        "score_basis": None,
+        "recommendation": None,
+        "official_advisories": [],
+        "advisories": [],
+        "now": _empty_now(),
+        "windows": [],
+        "sea_level_lows": [],
+        "source": "unavailable",
+        "fetched_at": marine.get("_fetched_at") or weather.get("_fetched_at"),
+        "stale": bool(marine.get("_stale") or weather.get("_stale")),
+        "error": reason,
+    }
+
+
 def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "swim") -> dict:
     from services.suitability import calculate_suitability_score
 
@@ -131,6 +190,9 @@ def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "
     facing = facing_for(beach.get("state", ""))
     marine = marine or {}
     weather = weather or {}
+    if not _forecast_ok(marine):
+        reason = marine.get("error") or "Marine forecast missing or malformed. No safety score was calculated."
+        return _unavailable_report(beach, marine, weather, persona, reason)
     marine_h = marine.get("hourly") or {}
     weather_h = weather.get("hourly") or {}
     times = marine_h.get("time") or weather_h.get("time") or []
@@ -176,15 +238,35 @@ def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "
     wind_dir_now = _num((weather_h.get("wind_direction_10m") or [None])[0])
     shore_now = is_onshore(dir_now, facing)
 
-    tide_for_score = abs(sea_now) if sea_now is not None else 0.5
-    wave_for_score = (wave_now if wave_now is not None else 1.0) * PERSONA_WAVE[persona]
+    if wave_now is None:
+        return _unavailable_report(
+            beach, marine, weather, persona,
+            "The forecast has no current wave height. No safety score was calculated.",
+        )
+    missing = []
+    if uv_now is None:
+        missing.append("uv")
+    if sea_now is None:
+        missing.append("sea_level")
+    if wind_now is None:
+        missing.append("wind")
+    tide_for_score = abs(sea_now) if sea_now is not None else 0.0
+    wave_for_score = wave_now * PERSONA_WAVE[persona]
     score = calculate_suitability_score(
         wave_height=wave_for_score,
-        uv_index=uv_now if uv_now is not None else 3.0,
+        uv_index=uv_now if uv_now is not None else 0.0,
         tide_level=min(tide_for_score, 5.0),
         alert_severity="LOW",
         wind_speed=wind_now or 0.0,
     )
+    score["missing"] = missing
+    score["basis"] = "open-meteo-forecast"
+    if "uv" in missing:
+        score["components"]["uv_index"] = None
+    if "sea_level" in missing:
+        score["components"]["tide_level_m"] = None
+    if "wind" in missing:
+        score["components"]["wind_speed_kmh"] = None
     if shore_now and wave_now is not None and wave_now >= 1.4:
         score["score"] = round(max(0.0, score["score"] - 8), 1)
     if score["score"] >= 75:
@@ -209,14 +291,18 @@ def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "
         if raw_sea[i] < raw_sea[i - 1] and raw_sea[i] < raw_sea[i + 1]:
             lows.append({"time": _label(sea_times[i]), "height_m": round(raw_sea[i], 2)})
 
-    mocked = bool(marine.get("_mock") or weather.get("_mock"))
     return {
+        "available": True,
         "beach_id": beach.get("id"),
         "name": beach.get("name"),
         "state": beach.get("state"),
         "persona": persona,
         "facing_deg": facing,
         "score": score,
+        "score_basis": "open-meteo-forecast",
+        "recommendation": None,
+        "official_advisories": [],
+        "advisories": [],
         "now": {
             "time": now["label"] if now else None,
             "status": now["status"] if now else "caution",
@@ -236,6 +322,9 @@ def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "
         },
         "windows": _group(hours),
         "sea_level_lows": lows[:4],
-        "source": "sample" if mocked else "open-meteo",
+        "source": "open-meteo",
+        "fetched_at": marine.get("_fetched_at") or weather.get("_fetched_at"),
+        "stale": bool(marine.get("_stale") or weather.get("_stale")),
+        "error": None,
         "hour_index_checked": now_i,
     }

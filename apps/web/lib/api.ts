@@ -56,10 +56,10 @@ export async function* streamChat(request: {
   session_id?: string;
   agent_mode?: string;
   beach_context?: Record<string, unknown>;
-}): AsyncGenerator<{ type: string; content?: string; tool?: string; input?: string; agent?: string; status?: string; summary?: string }> {
+}, headers?: Record<string, string>): AsyncGenerator<{ type: string; content?: string; tool?: string; input?: string; agent?: string; status?: string; summary?: string }> {
   const res = await fetch(`${API_BASE}/api/chat/stream`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(headers || {}) },
     body: JSON.stringify(request),
   });
   if (!res.ok || !res.body) throw new Error("Stream failed");

@@ -2,14 +2,24 @@
 import { useShorecastStore } from "@/lib/store";
 import { useState, useEffect } from "react";
 import { useWebSocket, WSMessage } from "@/hooks/useWebSocket";
+import { authorizedSession } from "@/lib/session";
 
-export default function AlertBanner({ sessionId = "global" }: { sessionId?: string }) {
+export default function AlertBanner() {
   const { alerts } = useShorecastStore();
   const [dismissed, setDismissed] = useState<Set<number>>(new Set());
   const [wsAlerts, setWsAlerts] = useState<WSMessage[]>([]);
   const [dismissedWs, setDismissedWs] = useState<Set<number>>(new Set());
+  const [sessionId, setSessionId] = useState("");
+  const [token, setToken] = useState("");
 
-  const { lastMessage } = useWebSocket(sessionId);
+  useEffect(() => {
+    authorizedSession().then((session) => {
+      setSessionId(session.sessionId);
+      setToken(session.token);
+    }).catch(() => {});
+  }, []);
+
+  const { lastMessage } = useWebSocket(sessionId, token);
 
   useEffect(() => {
     if (!lastMessage) return;

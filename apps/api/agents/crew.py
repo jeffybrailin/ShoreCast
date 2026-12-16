@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 import httpx
 
 from agents.memory import add_watch, last_focus, recent, remember
+from persistence.store import get_store
 from config import get_settings
 from data.beaches_india import BEACHES, beaches_by_state, find_beach, get_all_states
 from db.emergency_seed import find_nearest_stations
@@ -97,7 +98,7 @@ def _beaches_in(text: str) -> list[dict]:
     return hits[:3]
 
 
-def parse_intent(message: str, session_id: str) -> Intent:
+def parse_intent(message: str, focus: dict | None = None) -> Intent:
     text = message.lower()
     days = 3
     day_match = re.search(r"(\d+)\s*[- ]?\s*day", text)
@@ -108,6 +109,8 @@ def parse_intent(message: str, session_id: str) -> Intent:
         kind = "emergency"
     elif any(word in text for word in ("plan", "itinerary", "trip", "holiday")):
         kind = "itinerary"
+    elif any(word in text for word in ("watch", "monitor", "alert me", "keep an eye")):
+        kind = "watch"
     elif any(word in text for word in ("hotel", "stay", "resort", "restaurant", "food", "cafe", "eat")):
         kind = "amenities"
     elif any(word in text for word in ("attraction", "things to do", "visit", "spots", "see near")):
@@ -125,7 +128,6 @@ def parse_intent(message: str, session_id: str) -> Intent:
     state = _state_in(text)
     follow = False
     if not beaches and not state and any(word in text for word in ("there", "that beach", "same beach", "this beach", "it ")):
-        focus = last_focus(session_id)
         if focus and focus.get("id"):
             beach = find_beach(focus.get("name", "")) or next((b for b in BEACHES if b["id"] == focus["id"]), None)
             if beach:
@@ -217,19 +219,32 @@ async def _hydro(beach: dict, persona: str) -> dict:
         external = alerts_near(await get_gdacs_alerts(), beach["lat"], beach["lon"])
     except Exception:
         external = []
-    if external:
+    report.setdefault("advisories", [])
+    report.setdefault("official_advisories", [])
+    report.setdefault("hazards", [])
+    if external and report.get("available") and report.get("score"):
         top = external[0]
-        report.setdefault("hazards", []).append({
-            "source": top["source"],
+        advisory = {
+            "source": "GDACS",
+            "kind": "disaster_feed",
+            "official_swim_advisory": False,
             "severity": top["severity"],
             "message": top["message"],
-        })
+            "note": "GDACS is a disaster headline feed, not an INCOIS or government swim bulletin.",
+        }
+        report["advisories"].append(advisory)
+        report["hazards"].append(advisory)
         if top["severity"] in ("HIGH", "CRITICAL"):
-            report["score"]["score"] = min(report["score"]["score"], 32)
-            report["score"]["category"] = "DANGER" if top["severity"] == "HIGH" else "CRITICAL"
-            report["score"]["color"] = "#dc2626" if top["severity"] == "HIGH" else "#7c3aed"
-    else:
-        report.setdefault("hazards", [])
+            advised = "CRITICAL" if top["severity"] == "CRITICAL" else "DANGER"
+            report["recommendation"] = {
+                "category": advised,
+                "reason": (
+                    f"Forecast score stays {report['score']['score']}. "
+                    f"A GDACS {top['severity']} headline is within range, so the crew recommends staying out. "
+                    "This is not an official swim advisory."
+                ),
+                "score_basis": "open-meteo-forecast+gdacs-headline",
+            }
     return report
 
 
@@ -290,6 +305,9 @@ def _emergency(beach: dict) -> dict:
 
 
 def _render(intent: Intent, reports: list[dict], notes: list[dict], places: dict, plan: dict | None) -> str:
+    if intent.beaches and not reports:
+        names = ", ".join(beach["name"] for beach in intent.beaches)
+        return f"{names}: the marine forecast did not come back. No safety score was invented."
     if not reports and intent.state:
         names = ", ".join(b["name"] for b in beaches_by_state(intent.state)[:8])
         return f"Beaches in {intent.state}: {names}. Name one and I will run the marine crew on it."
@@ -300,11 +318,22 @@ def _render(intent: Intent, reports: list[dict], notes: list[dict], places: dict
         )
     lines = []
     for report, note in zip(reports, notes):
+        lines.append(f"{report['name']} — {report.get('state')}")
+        if not report.get("available") or not report.get("score"):
+            lines.append(report.get("error") or "Forecast unavailable. No safety score was calculated.")
+            lines.append("")
+            continue
         score = report["score"]
         now = report["now"]
         shore = "onshore" if now.get("onshore") else "offshore or cross-shore" if now.get("onshore") is False else "wind direction unknown"
-        lines.append(f"{report['name']} — {report.get('state')}")
-        lines.append(f"Warden: {score['category']} {score['score']}/100 for {report['persona']}.")
+        lines.append(
+            f"Warden forecast: {score['category']} {score['score']}/100 for {report['persona']}. "
+            "This is an Open-Meteo score, not an official advisory."
+        )
+        if report.get("stale"):
+            lines.append("The forecast is cached and may be stale.")
+        if report.get("fetched_at"):
+            lines.append(f"Source: {report.get('source')} at {report.get('fetched_at')}.")
         bits = []
         if now.get("wave_height_m") is not None:
             bits.append(f"wave {now['wave_height_m']}m")
@@ -317,8 +346,14 @@ def _render(intent: Intent, reports: list[dict], notes: list[dict], places: dict
         if now.get("temperature_c") is not None:
             bits.append(f"{now['temperature_c']}°C")
         lines.append("Now: " + ", ".join(bits) + f". Swell is {shore}.")
-        if report.get("hazards"):
-            lines.append("Hazard: " + report["hazards"][0]["message"])
+        advisories = report.get("advisories") or []
+        if advisories:
+            lines.append(
+                f"GDACS headline ({advisories[0]['severity']}, not an official swim bulletin): {advisories[0]['message']}"
+            )
+        recommendation = report.get("recommendation")
+        if recommendation:
+            lines.append(recommendation["reason"])
         windows = report.get("windows") or []
         if windows:
             lines.append("Hours:")
@@ -364,7 +399,7 @@ def _render(intent: Intent, reports: list[dict], notes: list[dict], places: dict
         lines.append("Warden will watch this beach and move weather-dependent items if the score falls under 45.")
     elif intent.kind == "itinerary":
         lines.append(f"I can save this as a plan for {primary} if you say how many days.")
-    lines.append("Numbers are from Open-Meteo for the hour shown. Ask me to watch a beach or change the plan.")
+    lines.append("Numbers are the Open-Meteo hour shown. No official swim bulletin is attached unless a feed is named. Ask me to watch a beach or change the plan.")
     return "\n".join(lines).strip()
 
 
@@ -418,24 +453,29 @@ def _chunks(text: str, size: int = 60):
         yield buf
 
 
+async def _trace(session_id: str, agent: str, summary: str) -> dict:
+    try:
+        await get_store().record_agent(session_id, agent, "done", summary)
+    except Exception:
+        logger.warning("Agent history skipped for %s", agent)
+    return {"type": "agent", "agent": agent, "status": "done", "summary": summary}
+
+
 async def run_crew(message: str, session_id: str = "default"):
-    history = recent(session_id)
+    history = await recent(session_id)
+    focus = await last_focus(session_id)
     yield {"type": "agent", "agent": "Dispatcher", "status": "start", "summary": "Reading the question"}
-    intent = parse_intent(message, session_id)
+    intent = parse_intent(message, focus)
     focus = ", ".join(b["name"] for b in intent.beaches) or intent.state or "no beach yet"
-    yield {
-        "type": "agent",
-        "agent": "Dispatcher",
-        "status": "done",
-        "summary": f"{intent.kind} · {intent.persona} · {focus}",
-    }
+    dispatch_summary = f"{intent.kind} · {intent.persona} · {focus}"
+    yield await _trace(session_id, "Dispatcher", dispatch_summary)
 
     if not intent.beaches:
         notes, reports, places = [], [], {}
-        yield {"type": "agent", "agent": "Hydrographer", "status": "done", "summary": "No coordinates to score"}
-        yield {"type": "agent", "agent": "Naturalist", "status": "done", "summary": "Waiting for a beach"}
-        yield {"type": "agent", "agent": "Concierge", "status": "done", "summary": "Waiting for a beach"}
-        yield {"type": "agent", "agent": "Warden", "status": "done", "summary": "Nothing to clear"}
+        yield await _trace(session_id, "Hydrographer", "No coordinates to score")
+        yield await _trace(session_id, "Naturalist", "Waiting for a beach")
+        yield await _trace(session_id, "Concierge", "Waiting for a beach")
+        yield await _trace(session_id, "Warden", "Nothing to clear")
     else:
         yield {"type": "agent", "agent": "Hydrographer", "status": "start", "summary": "Fetching Open-Meteo hours"}
         yield {"type": "agent", "agent": "Naturalist", "status": "start", "summary": "Reading beach character"}
@@ -479,18 +519,19 @@ async def run_crew(message: str, session_id: str = "default"):
             if emergency and not places["emergency"]:
                 places["emergency"] = emergency
 
-        yield {
-            "type": "agent",
-            "agent": "Hydrographer",
-            "status": "done",
-            "summary": f"{len(reports)} forecast{'s' if len(reports) != 1 else ''} · {reports[0]['source']}" if reports else "forecast failed",
-        }
-        yield {
-            "type": "agent",
-            "agent": "Naturalist",
-            "status": "done",
-            "summary": (notes[0]["notes"][0] if notes and notes[0]["notes"] else "Season and tags checked") if notes else "No beach notes",
-        }
+        if reports and not reports[0].get("available"):
+            hydro_summary = "forecast unavailable — no score invented"
+        elif reports:
+            hydro_summary = f"{len(reports)} forecast{'s' if len(reports) != 1 else ''} · {reports[0]['source']}"
+            if reports[0].get("fetched_at"):
+                hydro_summary += f" · {reports[0]['fetched_at']}"
+            if reports[0].get("stale"):
+                hydro_summary += " · stale cache"
+        else:
+            hydro_summary = "forecast failed"
+        yield await _trace(session_id, "Hydrographer", hydro_summary)
+        nature_summary = (notes[0]["notes"][0] if notes and notes[0]["notes"] else "Season and tags checked") if notes else "No beach notes"
+        yield await _trace(session_id, "Naturalist", nature_summary)
         place_bits = []
         if places["hotels"]:
             place_bits.append(f"{len(places['hotels'])} stays")
@@ -502,24 +543,17 @@ async def run_crew(message: str, session_id: str = "default"):
             place_bits.append("emergency desk")
         if not place_bits and intent.kind in ("amenities", "itinerary", "attractions", "explore", "emergency"):
             place_bits.append("OpenStreetMap had no named places in range")
-        yield {
-            "type": "agent",
-            "agent": "Concierge",
-            "status": "done",
-            "summary": ", ".join(place_bits) if place_bits else "No map call needed",
-        }
+        yield await _trace(session_id, "Concierge", ", ".join(place_bits) if place_bits else "No map call needed")
 
         primary = reports[0] if reports else None
-        if primary:
+        if primary and primary.get("score"):
             score = primary["score"]
-            yield {
-                "type": "agent",
-                "agent": "Warden",
-                "status": "done",
-                "summary": f"{primary['name']} {score['category']} {score['score']}/100",
-            }
+            warden_summary = f"{primary['name']} forecast {score['category']} {score['score']}/100"
+            if primary.get("recommendation"):
+                warden_summary += f" · advise {primary['recommendation']['category']} after a GDACS headline"
+            yield await _trace(session_id, "Warden", warden_summary)
             source = next((b for b in intent.beaches if b["id"] == primary["beach_id"]), intent.beaches[0])
-            add_watch({
+            await add_watch({
                 "beach_id": source["id"],
                 "name": source["name"],
                 "state": source.get("state"),
@@ -529,21 +563,23 @@ async def run_crew(message: str, session_id: str = "default"):
                 "persona": intent.persona,
                 "itinerary_id": None,
             })
+        elif primary:
+            yield await _trace(session_id, "Warden", f"{primary['name']} forecast unavailable")
         else:
-            yield {"type": "agent", "agent": "Warden", "status": "done", "summary": "No score"}
+            yield await _trace(session_id, "Warden", "No score")
 
     plan = None
     if intent.kind == "itinerary" and intent.beaches:
         from routers.itinerary import create_itinerary_record
         destination = intent.beaches[0]["name"]
-        plan = create_itinerary_record(
+        plan = await create_itinerary_record(
             user_id=session_id,
             title=f"{intent.days} days at {destination}",
             destination=destination,
             days=intent.days,
             interests=intent.interests or ["family"],
         )
-        add_watch({
+        await add_watch({
             "beach_id": intent.beaches[0]["id"],
             "name": intent.beaches[0]["name"],
             "state": intent.beaches[0]["state"],
@@ -562,9 +598,9 @@ async def run_crew(message: str, session_id: str = "default"):
     if intent.beaches:
         beach = intent.beaches[0]
         focus_meta = {"id": beach["id"], "name": beach["name"], "state": beach["state"]}
-    remember(session_id, "user", message, {"focus": focus_meta} if focus_meta else None)
-    remember(session_id, "assistant", text, {"focus": focus_meta} if focus_meta else None)
-    yield {"type": "agent", "agent": "Navigator", "status": "done", "summary": "Brief ready"}
+    await remember(session_id, "user", message, {"focus": focus_meta} if focus_meta else None)
+    await remember(session_id, "assistant", text, {"focus": focus_meta, "itinerary_id": plan["id"]} if plan else ({"focus": focus_meta} if focus_meta else None))
+    yield await _trace(session_id, "Navigator", "Brief ready")
     for chunk in _chunks(text):
         yield {"type": "token", "content": chunk}
         await asyncio.sleep(0.012)

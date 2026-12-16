@@ -6,7 +6,7 @@ logger = logging.getLogger(__name__)
 
 
 async def get_incois_alerts(lat: float, lon: float) -> list[dict]:
-    """Fetch INCOIS safety alerts. Falls back to mock data if unavailable."""
+    """INCOIS is not wired. An empty list means no official bulletin, not an all-clear."""
     cache_key = f"incois:{lat:.2f}:{lon:.2f}"
     cached = await cache_get(cache_key)
     if cached:

@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Send, Mic, MicOff, Waves, User, MapPin, AlertTriangle } from "lucide-react";
 import { streamChat } from "@/lib/api";
+import { apiBase, authorizedSession, sessionHeaders } from "@/lib/session";
 import AgentThought from "./AgentThought";
 import { useWebSocket } from "@/hooks/useWebSocket";
 
@@ -98,10 +99,11 @@ export default function ChatInterface() {
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   const [noApi, setNoApi] = useState(false);
-  const [sessionId, setSessionId] = useState("web");
+  const [sessionId, setSessionId] = useState("");
+  const [sessionToken, setSessionToken] = useState("");
   const [liveLine, setLiveLine] = useState("Crew idle");
   const spoken = useRef<string>("");
-  const { lastMessage, connected } = useWebSocket(sessionId);
+  const { lastMessage, connected } = useWebSocket(sessionId, sessionToken);
   const bottomRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<unknown>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -109,12 +111,29 @@ export default function ChatInterface() {
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
   useEffect(() => {
-    let id = localStorage.getItem("shorecast_session");
-    if (!id) {
-      id = crypto.randomUUID();
-      localStorage.setItem("shorecast_session", id);
-    }
-    setSessionId(id);
+    let cancel = false;
+    authorizedSession()
+      .then(async (session) => {
+        if (cancel) return;
+        setSessionId(session.sessionId);
+        setSessionToken(session.token);
+        const response = await fetch(`${apiBase()}/api/sessions/history`, {
+          headers: sessionHeaders(session.sessionId, session.token),
+        });
+        if (!response.ok || cancel) return;
+        const data = await response.json();
+        const restored = (data.messages || [])
+          .filter((turn: { role?: string; content?: string }) => turn.role === "user" || turn.role === "assistant")
+          .map((turn: { role: "user" | "assistant"; content: string }) => ({ role: turn.role, content: turn.content }));
+        if (restored.length) {
+          setMessages(restored);
+          setLiveLine("Conversation restored");
+        }
+      })
+      .catch(() => {
+        if (!cancel) setNoApi(true);
+      });
+    return () => { cancel = true; };
   }, []);
 
   useEffect(() => {
@@ -162,14 +181,17 @@ export default function ChatInterface() {
 
   const sendMessage = async (text?: string) => {
     const userMsg = (text || input).trim();
-    if (!userMsg || loading) return;
+    if (!userMsg || loading || !sessionId || !sessionToken) return;
     setInput(""); setLoading(true); setNoApi(false);
     setMessages((prev) => [...prev, { role: "user", content: userMsg }]);
     const assistantMsg: Message = { role: "assistant", content: "", thoughts: [] };
     setMessages((prev) => [...prev, assistantMsg]);
 
     try {
-      for await (const event of streamChat({ message: userMsg, session_id: sessionId, agent_mode: "crew" })) {
+      for await (const event of streamChat(
+        { message: userMsg, session_id: sessionId, agent_mode: "crew" },
+        sessionHeaders(sessionId, sessionToken),
+      )) {
         if (event.type === "token") {
           setMessages((prev) => {
             const last = prev[prev.length - 1];
@@ -194,9 +216,9 @@ export default function ChatInterface() {
       setMessages((prev) => [...prev.slice(0, -1), {
         role: "assistant",
         content:
-          "⚠️ Cannot connect to the Shorecast API server.\n\n" +
-          "Start the backend:\ncd apps/api\nuvicorn main:app --reload\n\n" +
-          "Also add GROQ_API_KEY to apps/api/.env for full AI responses (free at console.groq.com)",
+          "The crew API is not reachable, or this browser session is not signed in.\n\n" +
+          "Start the backend from apps/api:\nvenv\\Scripts\\python.exe -m uvicorn main:app --port 8000\n\n" +
+          "A Groq key is optional. Without it, Navigator still writes the forecast brief.",
       }]);
     }
     setLoading(false); inputRef.current?.focus();

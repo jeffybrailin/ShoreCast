@@ -81,10 +81,10 @@ The Warden then watches only the beaches you just asked about and pushes updates
 - Native Web Speech API (free, no external service)
 - Speak: "Is Marina Beach safe tomorrow?" → agent responds with full analysis
 
-###  Session Governance
-- JWT auth with Redis-backed session tracking
-- Anomalous location detection (>500km shift → force logout)
-- Redis pub/sub for real-time alert broadcasting
+### Session and alerts
+- Each browser gets a session id and a token. Chat, itineraries, and the WebSocket require that pair.
+- Alerts are delivered only to the session that registered the beach.
+- A saved itinerary is moved once per hazard signature. A repeat of the same signature does not move it again.
 
 ###  Suitability Engine
 Multi-variable weighted score (0-100):
@@ -98,16 +98,18 @@ Multi-variable weighted score (0-100):
 ```
 GET  /                        # API info
 GET  /docs                    # Interactive Swagger UI
-GET  /api/beaches             # List all beaches with suitability scores
-GET  /api/beaches/{id}        # Beach detail with live marine data
-GET  /api/live/{id}           # Hourly swim windows and the Warden score
-GET  /api/marine?lat=&lon=    # Live marine + weather data for any coordinates
-GET  /api/pois?lat=&lon=      # Nearby hotels, restaurants, attractions
-POST /api/chat                # Non-streaming AI agent response
-POST /api/chat/stream         # SSE streaming AI agent response
-POST /api/auth/login          # JWT auth + session creation
-POST /api/auth/location-update # Sentinel location anomaly check
-GET  /health                  # Health check
+GET  /health                   # Liveness
+GET  /ready                   # Postgres, Redis, and worker mode
+GET  /api/beaches             # Catalog. Scores are not live.
+GET  /api/beaches/{id}        # Beach detail plus a live forecast when Open-Meteo responds
+GET  /api/live/{id}           # Hourly windows and the forecast score
+GET  /api/marine?lat=&lon=    # Marine and weather payloads, or an explicit unavailable body
+POST /api/sessions            # Create a session id and token
+GET  /api/sessions/history    # Restore the conversation and saved plans
+POST /api/chat                # Crew reply. Requires X-Session-Id and X-Session-Token
+POST /api/chat/stream         # SSE crew trace
+GET  /api/itinerary/user/{session}
+WS   /ws/alerts/{session}?token=
 ```
 
 ## Architecture
@@ -119,11 +121,12 @@ GET  /health                  # Health check
                          ├── Hydrographer ──► Open-Meteo
                          ├── Naturalist   ──► beach catalog
                          ├── Concierge    ──► OpenStreetMap
-                         ├── Warden       ──► score + watch loop
+                         ├── Warden       ──► forecast score, not an official bulletin
                          └── Navigator    ──► brief, optional Groq
                                     │
-                         Postgres + Redis when they are running.
-                         Chat, watches, and itineraries also persist to JSON files.
+              Postgres (sessions, history, plans, watches, alerts, baselines)
+              Redis is an optional forecast cache.
+              A separate worker process polls watches and NOTIFYs the API.
 ```
 
 ## Environment Variables
@@ -132,11 +135,53 @@ Copy `.env.example` to `.env` in `apps/api/` and `apps/web/`.
 
 | Variable | Default | Required |
 |---|---|---|
-| DATABASE_URL | postgresql://shorecast:shorecast_secret@localhost:5432/shorecast | No — the API keeps running and uses JSON files |
-| REDIS_URL | redis://localhost:6379 | No — forecasts are cached in memory |
-| GROQ_API_KEY | (empty) | No — Navigator still answers from the crew brief |
-| JWT_SECRET | shorecast_dev_secret | Yes (change in prod) |
-| NEXT_PUBLIC_API_URL | http://localhost:8000 | Yes |
+| APP_ENV | development | Set `production` so `/ready` fails closed without Postgres and a real JWT_SECRET |
+| DATABASE_URL | postgresql://shorecast:shorecast_secret@localhost:5432/shorecast | Required in production |
+| PERSISTENCE | auto | `postgres` in production. `file` is the local fallback |
+| SENTINEL_EMBEDDED | true | `false` in production. Run the worker instead |
+| REDIS_URL | redis://localhost:6379/0 | Optional cache |
+| GROQ_API_KEY | empty | Optional narration |
+| JWT_SECRET | change-me | Required, and not the sample value, in production |
+| ALLOWED_ORIGINS | http://localhost:3000,http://localhost:3001 | Comma-separated frontend origins |
+| NEXT_PUBLIC_API_URL | http://localhost:8000 | Frontend build |
+
+See `apps/api/.env.example`. Never commit `.env`.
+
+## Production
+
+1. Start Postgres and Redis: `docker compose up -d db redis`
+2. Apply schema. `001_init_postgis.sql` loads the first time the database volume is created. The API applies `apps/api/db/migrations/003_operations.sql` on startup. That file does not need PostGIS.
+3. Set `APP_ENV=production`, `PERSISTENCE=postgres`, `SENTINEL_EMBEDDED=false`, a private `JWT_SECRET`, and `ALLOWED_ORIGINS` to the real site origin.
+4. API: `docker compose up -d api` or `uvicorn main:app --host 0.0.0.0 --port 8000` from `apps/api`.
+5. Worker: `docker compose up -d worker` or `python -m workers.sentinel` from `apps/api`. The worker exits if Postgres is down.
+6. Frontend: `cd apps/web && npm ci && npm run build && npm run start`. Set `NEXT_PUBLIC_API_URL` before the build.
+7. Probes: `GET /health` is liveness. `GET /ready` is 503 in production until Postgres is the store and `JWT_SECRET` is not the sample.
+
+The watch worker and the API share Postgres. The worker publishes `shorecast_events`. The API listens and writes to the WebSocket for that session only. Alert signatures live in the `alerts` table, so a restart does not send the same alert again.
+
+## Tests
+
+```bash
+cd apps/api
+pip install -r requirements-dev.txt
+pytest -q
+```
+
+GitHub Actions runs that suite against Postgres 16 and runs `npm run build` for the web app.
+
+## Known limitations
+
+- There is no live INCOIS swim bulletin. An empty official-advisory list is not an all-clear.
+- GDACS is a disaster headline feed. It is labeled that way and does not replace the forecast score.
+- If Open-Meteo fails and there is no cache younger than six hours, the crew returns no score.
+- Missing UV, wind, or sea level are left blank. They are not filled with sample numbers, and they are not used as a penalty.
+- Map and dashboard numbers from `beaches-data.ts` are catalog ratings. The live score is the beach panel and the chat.
+- Nearby cards on a beach page are catalog copy. The crew asks OpenStreetMap when a question needs places.
+- The file store is a single-machine development fallback. Production `/ready` rejects it.
+- The rate limit is in memory for one API process.
+- The WebSocket token is a query parameter so the browser can connect. Do not log request URLs.
+- One open socket is kept per session. A second tab replaces the first.
+- Groq is optional. Without a key, Navigator sends the structured brief unchanged.
 
 ## Data Sources (All Free)
 

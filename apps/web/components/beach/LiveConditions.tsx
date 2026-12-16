@@ -17,7 +17,11 @@ interface LiveReport {
   name: string;
   persona: string;
   source: string;
-  score: { score: number; category: string; color: string };
+  available?: boolean;
+  fetched_at?: string | null;
+  stale?: boolean;
+  advisories?: Array<{ source: string; severity: string; message: string; note?: string }>;
+  score: { score: number; category: string; color: string; missing?: string[] } | null;
   now: {
     time: string | null;
     status: string;
@@ -53,8 +57,12 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
         if (!res.ok) throw new Error("Live feed failed");
         const data = await res.json();
         if (!stop) {
-          if (data.error) setError(data.error);
-          else {
+          if (data && (data.available === false || data.score || data.now)) {
+            setReport(data);
+            setError("");
+          } else if (data?.error) {
+            setError(String(data.error));
+          } else {
             setReport(data);
             setError("");
           }
@@ -78,7 +86,15 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
       </div>
     );
   }
-  if (!report) {
+  if (report && report.available === false) {
+    return (
+      <div className="rounded-2xl p-4 text-sm" style={{ background: "var(--c-card)", border: "1px solid var(--c-border)", color: "var(--c-muted)" }}>
+        <p className="text-xs font-black uppercase tracking-wide" style={{ color: "var(--c-text)" }}>Forecast unavailable</p>
+        <p className="mt-1">{report.error || "Open-Meteo did not return a usable marine forecast. No safety score was calculated."}</p>
+      </div>
+    );
+  }
+  if (!report || !report.score) {
     return (
       <div className="rounded-2xl p-4 text-sm" style={{ background: "var(--c-card)", border: "1px solid var(--c-border)", color: "var(--c-muted)" }}>
         Hydrographer is reading the next 48 hours…
@@ -103,7 +119,9 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
           <div>
             <p className="text-xs font-black uppercase tracking-wide" style={{ color: "var(--c-text)" }}>Live Warden score</p>
             <p className="text-[10px] mt-1" style={{ color: "var(--c-muted)" }}>
-              {report.source === "open-meteo" ? "Open-Meteo" : "Sample forecast"} · {now.time || "now"} · {shore}
+              {report.source || "open-meteo"} forecast · {now.time || "now"} · {shore}
+              {report.fetched_at ? ` · updated ${report.fetched_at}` : ""}
+              {report.stale ? " · cached" : ""}
             </p>
           </div>
           <span className="text-xl font-black" style={{ fontFamily: "var(--font-display)", color: score.color }}>
@@ -114,7 +132,8 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
           <div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, score.score))}%`, background: score.color }} />
         </div>
         <p className="text-[10px] mt-2" style={{ color: "var(--c-muted)" }}>
-          {score.category} for {report.persona}. {now.reason}
+          Forecast {score.category} for {report.persona}, not an official advisory. {now.reason}
+          {score.missing && score.missing.length > 0 ? ` Missing from this forecast: ${score.missing.join(", ")}.` : ""}
           {now.wave_period_s != null ? ` Period ${now.wave_period_s}s.` : ""}
         </p>
       </div>
@@ -160,6 +179,11 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
             );
           })}
         </div>
+        {report.advisories?.[0] && (
+          <p className="text-[10px] mt-2" style={{ color: "var(--c-muted)" }}>
+            {report.advisories[0].source} headline ({report.advisories[0].severity}): {report.advisories[0].message}. {report.advisories[0].note}
+          </p>
+        )}
         {report.sea_level_lows?.[0] && (
           <p className="text-[10px] mt-2" style={{ color: "var(--c-muted)" }}>
             Next lower model sea level: {report.sea_level_lows[0].time} ({report.sea_level_lows[0].height_m} m). This is not a port tide table.

@@ -68,9 +68,6 @@ export default async function BeachDetailPage({ params }: { params: Promise<{ id
   const score = beach.suitability_score;
   const { hotels, restaurants, famousPlaces } = beach.nearby;
 
-  const scoreColor = score >= 75 ? "#10B981" : score >= 50 ? "#F97316" : "#EF4444";
-  const scoreLabel = score >= 75 ? "SAFE" : score >= 50 ? "CAUTION" : "DANGER";
-
   return (
     <div className="min-h-screen" style={{ background: "var(--c-bg)" }}>
 
@@ -101,9 +98,8 @@ export default async function BeachDetailPage({ params }: { params: Promise<{ id
             <span className="text-xs font-bold px-3 py-1 rounded-full glass-sm text-white/90">
               {beach.state}
             </span>
-            <span className="text-xs font-bold px-3 py-1 rounded-full"
-              style={{ background: `${scoreColor}CC`, color: "white" }}>
-              {scoreLabel} · {score}/100
+            <span className="text-xs font-bold px-3 py-1 rounded-full glass-sm text-white/90">
+              Catalog {score}
             </span>
           </div>
           <h1 className="text-3xl md:text-4xl font-black text-white drop-shadow-lg leading-tight"

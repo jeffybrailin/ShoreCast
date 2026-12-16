@@ -33,6 +33,38 @@ services:
       timeout: 5s
       retries: 5
 
+  api:
+    build: ./apps/api
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql://shorecast:shorecast_secret@db:5432/shorecast
+      REDIS_URL: redis://redis:6379/0
+      PERSISTENCE: postgres
+      SENTINEL_EMBEDDED: "false"
+      ALLOWED_ORIGINS: http://localhost:3000,http://localhost:3001
+      JWT_SECRET: shorecast_dev_secret
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: ./apps/api
+    command: python -m workers.sentinel
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql://shorecast:shorecast_secret@db:5432/shorecast
+      REDIS_URL: redis://redis:6379/0
+      PERSISTENCE: postgres
+      SENTINEL_EMBEDDED: "false"
+      JWT_SECRET: shorecast_dev_secret
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
   redisdata:

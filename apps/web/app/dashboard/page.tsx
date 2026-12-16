@@ -16,14 +16,13 @@ const STATES = ["All", ...getStates()];
 /* ── Score Pill ─────────────────────────────────────── */
 function ScorePill({ score }: { score: number }) {
   const color = score >= 75 ? "#10B981" : score >= 50 ? "#F59E0B" : "#EF4444";
-  const label = score >= 75 ? "Safe" : score >= 50 ? "Caution" : "Danger";
   return (
     <span
       className="text-[10px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1"
       style={{ background: `${color}18`, color, border: `1px solid ${color}35` }}
     >
       <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: color }} />
-      {label} {score}
+      Catalog {score}
     </span>
   );
 }
@@ -239,7 +238,7 @@ export default function DashboardPage() {
           <div className="flex gap-6 md:gap-10">
             {[
               { value: ALL_BEACHES.length, label: "Beaches", icon: "🏖️" },
-              { value: safeCount, label: "Safe Today", icon: "✅" },
+              { value: safeCount, label: "Guide 75+", icon: "✅" },
               { value: getStates().length, label: "States & UTs", icon: "🗺️" },
             ].map(({ value, label, icon }) => (
               <div key={label} className="flex flex-col items-center">
@@ -262,7 +261,7 @@ export default function DashboardPage() {
 
       {/* ── EXPLORE SECTION ─────────────────────────── */}
       <div id="explore-section" className="max-w-[1600px] mx-auto w-full px-4 md:px-10 mt-10 md:mt-16 flex flex-col gap-10">
-        <AlertBanner sessionId="global" />
+        <AlertBanner />
 
         {/* Mobile Search */}
         <div className="md:hidden flex items-center gap-3 px-1 py-3 rounded-[1.5rem] shadow-sm"

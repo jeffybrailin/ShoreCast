@@ -120,7 +120,9 @@ def parse_intent(message: str, focus: dict | None = None) -> Intent:
         kind = "watch"
     elif any(word in text for word in ("hotel", "stay", "resort", "restaurant", "food", "cafe", "eat")):
         kind = "amenities"
-    elif any(word in text for word in ("attraction", "things to do", "visit", "spots", "see near")):
+    elif any(phrase in text for phrase in ("move the", "reschedule", "change the visit", "change the trip", "change the plan")):
+        kind = "safety"
+    elif any(word in text for word in ("attraction", "things to do", "spots", "see near")) or "places to visit" in text:
         kind = "attractions"
     elif any(word in text for word in ("compare", "safe", "swim", "wave", "tide", "weather", "condition", "wind", "uv")):
         kind = "safety"
@@ -137,7 +139,10 @@ def parse_intent(message: str, focus: dict | None = None) -> Intent:
     if "tomorrow" in text:
         when = "tomorrow_morning" if "morning" in text else "tomorrow"
     follow = False
-    if not beaches and not state and any(word in text for word in ("there", "that beach", "same beach", "this beach", "it ")):
+    pronoun = bool(re.search(r"\bit\b", text)) or any(
+        phrase in text for phrase in ("there", "that beach", "same beach", "this beach", "the visit", "the trip", "the plan")
+    )
+    if not beaches and not state and pronoun:
         if focus and focus.get("id"):
             beach = find_beach(focus.get("name", "")) or next((b for b in BEACHES if b["id"] == focus["id"]), None)
             if beach:
@@ -317,18 +322,27 @@ def _emergency(beach: dict) -> dict:
 
 def _tomorrow_hours(hours: list[dict]) -> list[dict]:
     from datetime import datetime, timedelta
-    from zoneinfo import ZoneInfo
 
-    tomorrow = (datetime.now(ZoneInfo("Asia/Kolkata")) + timedelta(days=1)).date()
+    from services.clock import as_india, india_zone
+
+    zone = india_zone()
+    tomorrow = (datetime.now(zone) + timedelta(days=1)).date()
     chosen = []
     for hour in hours:
         try:
-            stamp = datetime.fromisoformat(hour["iso"])
+            stamp = as_india(datetime.fromisoformat(hour["iso"]), zone)
         except (TypeError, ValueError):
             continue
         if stamp.date() == tomorrow:
             chosen.append(hour)
-    morning = [hour for hour in chosen if 6 <= datetime.fromisoformat(hour["iso"]).hour <= 11]
+    morning = []
+    for hour in chosen:
+        try:
+            stamp = as_india(datetime.fromisoformat(hour["iso"]), zone)
+        except (TypeError, ValueError):
+            continue
+        if 6 <= stamp.hour <= 11:
+            morning.append(hour)
     return morning or chosen[:4]
 
 
@@ -380,7 +394,16 @@ def _render(intent: Intent, reports: list[dict], notes: list[dict], places: dict
             bits.append(f"UV {now['uv_index']}")
         if now.get("temperature_c") is not None:
             bits.append(f"{now['temperature_c']}°C")
-        lines.append("Now: " + ", ".join(bits) + f". Swell is {shore}.")
+        when_label = now.get("time") or "this hour"
+        if now.get("clock_aligned") is False:
+            lines.append(
+                f"This series does not cover the clock hour. Closest stored hour is {when_label}: "
+                + ", ".join(bits) + f". Swell is {shore}."
+            )
+        elif now.get("time"):
+            lines.append(f"At {when_label}: " + ", ".join(bits) + f". Swell is {shore}.")
+        else:
+            lines.append("Now: " + ", ".join(bits) + f". Swell is {shore}.")
         advisories = report.get("advisories") or []
         if advisories:
             lines.append(
@@ -419,6 +442,8 @@ def _render(intent: Intent, reports: list[dict], notes: list[dict], places: dict
         lines.append("Hotels nearby (OpenStreetMap):")
         for place in hotels:
             lines.append(f"- {place['name']}")
+    elif intent.amenity == "hotel" or (intent.kind == "amenities" and intent.amenity != "restaurant"):
+        lines.append(f"OpenStreetMap returned no named hotels near {primary}. No hotel was invented.")
     if food:
         lines.append("Food nearby:")
         for place in food:
@@ -440,6 +465,11 @@ def _render(intent: Intent, reports: list[dict], notes: list[dict], places: dict
     if plan:
         lines.append(f"Navigator saved a {plan['days_count']} day plan for {plan['destination']} (id {plan['id'][:8]}).")
         lines.append("Warden will watch this beach. If the forecast turns unfavourable, Navigator will propose a change and wait for you to accept it.")
+    elif intent.follow_up and intent.when:
+        lines.append(
+            f"Still {primary}. The saved plan was not rewritten. "
+            "Tomorrow's hours above are the forecast, not a new booking."
+        )
     elif intent.kind == "itinerary":
         lines.append(f"I can save this as a plan for {primary} if you say how many days.")
     lines.append("Numbers are the Open-Meteo hour shown. No official swim bulletin is attached unless a feed is named. Ask me to watch a beach or change the plan.")

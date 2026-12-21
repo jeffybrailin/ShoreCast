@@ -1,18 +1,21 @@
 # Test report
 
-Date: 2026-12-16
+Date: 2026-12-21
 
 Command, from `apps/api`:
 
-`.\venv\Scripts\python.exe -m pytest -q --tb=short`
+`.\venv\Scripts\python.exe -m pytest -q --tb=line`
 
-Result: 18 passed, 1 skipped, 16 warnings, 27.61s.
+Result: 21 passed, 1 skipped, 16 warnings, about 27s.
 
 Skipped: `test_postgres_roundtrip_when_available`. `asyncpg.connect` could not reach Postgres, so migration 004 was not applied.
 
 Passed additions:
 
 - `test_missing_uv_is_not_scored_as_calm_weather`
+- `test_tomorrow_hours_survive_a_missing_zone_database`
+- `test_live_report_scores_the_clock_hour_not_midnight`
+- `test_follow_up_keeps_the_beach_and_admits_an_empty_hotel_list`
 - `test_compare_intent_separates_the_two_kovalam_beaches`
 - `test_worker_backoff_grows_and_then_caps`
 - `test_compare_endpoint_returns_one_row_per_beach`
@@ -42,10 +45,10 @@ Scenario record:
 
 | # | Scenario | Result |
 | --- | --- | --- |
-| 1 | Marina swim tomorrow morning | NOT RUN in the browser. Dispatcher marks tomorrow morning and the reply refuses hours outside the horizon. |
+| 1 | Marina swim tomorrow morning | PASS in the browser on localhost:3001. Reply used Marina Beach, data quality CURRENT, Mon 15:00 (the India clock hour, UV 4, wave 0.76 m), Tuesday 06:00–09:00, and said a favourable number is not permission to swim. |
 | 2 | Two-day Chennai family trip | NOT RUN. Family text selects the kids persona. |
 | 3 | Marina, Elliot's, Kovalam | PASS in the browser for the Tamil Nadu ids, and PASS for the Chennai wording in the parser test. |
-| 4 | Kudle, then hotels, then move to tomorrow | NOT RUN as three chat turns. Follow-up focus is covered for "Is it safe for kids?". |
+| 4 | Kudle, then hotels, then move to tomorrow | PASS in the browser. The plan was saved, the hotel turn stayed on Kudle and said OpenStreetMap named no hotels, and the move stayed on Kudle with Tuesday morning hours. The saved plan was not rewritten. |
 | 5 | Hazardous fixture | PASS in pytest. One alert, one proposal, accept changes the plan, the original days are in `versions`. |
 | 6 | Two sessions | PASS at the API. Not two browsers. |
 | 7 | Restart | PASS for the file store inside the existing journey. Postgres skipped. |

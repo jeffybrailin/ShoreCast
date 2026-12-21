@@ -8,19 +8,21 @@ Branch: `main`
 
 Start SHA: `1eeafe7bf4844e7a1527ef6a4ee89853da2c3e81`
 
-This file is part of the commit `feat: show forecast trust and wait before changing a plan` on `main`. Read `git log -1` for its SHA. Do not treat `1eeafe7` as the tip.
+Pushed trust commit: `9d9bd57`. GitHub Actions run 50768332327 succeeded for that SHA. This file is in the later clock-hour commit on `main`. Read `git log -1` for that SHA. Do not treat `1eeafe7` or `9d9bd57` as the tip after this commit is pushed.
 
 ## What changed
 
-Missing UV and sea level are no longer scored as zero. Live reports carry `quality`, `hours`, and a forecast label. `GET /api/compare` scores up to four catalog beaches. The Warden proposes an itinerary change and waits for accept, unless that itinerary has `auto_apply`. The default watch interval is 600 seconds. Migration 004 adds `pending_proposal`, `versions`, and `auto_apply`.
+Missing UV and sea level are no longer scored as zero. The present reading is the India clock hour, not the first hour of the series. `services/clock.py` falls back to UTC+05:30 when `Asia/Kolkata` is missing, and `tzdata` is in `requirements.txt`. Live reports carry `quality` and `hours`. `GET /api/compare` scores up to four catalog beaches. The Warden proposes an itinerary change and waits for accept. Follow-up "that beach" and "the visit" keep the focused beach. An empty hotel search says no name was invented. The saved plan is not rewritten when the user says to move the visit.
 
 ## What is working
 
-`pytest`: 18 passed, 1 skipped, 27.61s. `npm run build`: success, 141 pages. The skip is the Postgres roundtrip.
+`pytest`: 21 passed, 1 skipped. The skip is the Postgres roundtrip. `npm run build` succeeded earlier, 141 pages. Browser on `http://localhost:3001/chat`: Marina tomorrow morning, then Kudle plan, hotels, and move-to-tomorrow. Use `localhost`, not `127.0.0.1`, because CORS allows `http://localhost:3001`.
+
+API is uvicorn on 127.0.0.1:8000. Next dev is on port 3001 without turbopack. Postgres and Redis are down, so the store is the file directory.
 
 ## What is incomplete
 
-Browser clicks for compare, timeline, and proposal buttons. Migration 004 on a real database. Playwright. A public deploy. Query-string WebSocket tokens. Session deletion.
+Itinerary Accept was not clicked. Migration 004 was not applied to Postgres. Playwright and the six viewport widths were not run. No public deploy. The WebSocket token is still a query parameter. There is no session-delete route. Scenarios 2, 9, and 10 were not run in the browser.
 
 ## Left untracked on purpose
 
@@ -28,12 +30,12 @@ Browser clicks for compare, timeline, and proposal buttons. Migration 004 on a r
 
 ## Next command
 
-From `apps/api`:
+From `apps/api`, after this fix is committed:
 
-`.\venv\Scripts\python.exe -m pytest -q --tb=short`
+`.\venv\Scripts\python.exe -m pytest -q --tb=line`
 
-Then open `http://127.0.0.1:3001/compare?ids=tn_001,tn_002,tn_003` with the API on port 8000.
+Then push `main` and read the new Actions run. Do not regenerate `apps/web/package-lock.json`.
 
 ## Files to read first
 
-`docs/PROJECT_STATUS.md`, `apps/api/services/windows.py`, `apps/api/agents/sentinel.py`, `apps/api/routers/itinerary.py`, `apps/web/app/compare/page.tsx`.
+`docs/PROJECT_STATUS.md`, `apps/api/services/clock.py`, `apps/api/services/windows.py`, `apps/api/agents/crew.py`.

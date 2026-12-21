@@ -2,16 +2,16 @@
 
 ## P0
 
-None left in the paths covered by pytest on 2026-12-16.
+None left in the paths covered by pytest on 2026-12-21 (21 passed, 1 skipped).
 
-Fixed this session: a missing UV index or model sea level was passed into the score as 0, which raised the number. Those readings are now omitted. If the result would have been SAFE, the category becomes PARTIAL.
+Fixed: a missing UV index or model sea level was passed into the score as 0. Those readings are omitted, and a would-be SAFE result becomes PARTIAL. The live "now" hour is the India clock hour, not midnight. Windows can answer without a system zone database. An empty hotel search says OpenStreetMap named nothing.
 
 ## P1
 
 - WebSocket tokens are still on the query string. Access logs redact `token=`, and a bad token closes with 1008, but the URL can still leak.
 - Migration `004_itinerary_proposals.sql` is applied by `PostgresStore.migrate` and was not executed here. Postgres was down, so `test_postgres_roundtrip_when_available` skipped.
-- The embedded worker was not left running for a full 600 second pass, so `worker_heartbeat.last_success` was not observed.
-- `/compare`, the timeline, the proposal buttons, and the Catalog map label were typechecked by `npm run build` and not clicked.
+- `worker_heartbeat.last_success` was observed once on the embedded file-mode worker. It is process memory and does not survive a restart by itself.
+- `/compare` and the Marina timeline were opened in the browser. The itinerary Accept button and the Catalog map popup were not clicked.
 - There is no INCOIS or IMD machine feed. Empty advisories do not mean the water is clear. The report links to https://incois.gov.in/ and https://mausam.imd.gov.in/.
 - One socket per session. A second tab replaces the first.
 - Rate limiting is in-memory and per process.

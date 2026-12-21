@@ -30,6 +30,33 @@ def is_onshore(wave_direction, facing: int):
     return _angle_diff(float(wave_direction), facing) < 70
 
 
+def _reading_index(hours: list[dict]) -> tuple[int, bool]:
+    """Latest hour at or before the India clock. Do not treat midnight as the present."""
+    from services.clock import as_india, india_zone
+
+    if not hours:
+        return 0, False
+    zone = india_zone()
+    clock = datetime.now(zone)
+    chosen = None
+    chosen_stamp = None
+    for i, hour in enumerate(hours):
+        try:
+            stamp = as_india(datetime.fromisoformat(hour["iso"]), zone)
+        except (TypeError, ValueError, KeyError):
+            continue
+        if stamp <= clock and (chosen_stamp is None or stamp > chosen_stamp):
+            chosen = i
+            chosen_stamp = stamp
+    if chosen is None:
+        try:
+            first = as_india(datetime.fromisoformat(hours[0]["iso"]), zone)
+            return 0, abs((first - clock).total_seconds()) <= 90 * 60
+        except (TypeError, ValueError, KeyError):
+            return 0, False
+    return chosen, (clock - chosen_stamp).total_seconds() <= 90 * 60
+
+
 def _num(value, default=None):
     if value is None:
         return default
@@ -306,19 +333,27 @@ def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "
         if sea is not None:
             sea_points.append({"time": _label(ts), "iso": ts, "height_m": round(sea, 2)})
 
-    now = hours[0] if hours else None
-    now_i = 0
-    wave_now = _num((marine_h.get("wave_height") or [None])[0])
-    period_now = _num((marine_h.get("wave_period") or [None])[0])
-    dir_now = _num((marine_h.get("wave_direction") or [None])[0])
-    swell_now = _num((marine_h.get("swell_wave_height") or [None])[0])
-    current_now = _num((marine_h.get("ocean_current_velocity") or [None])[0])
-    sea_now = _num((marine_h.get("sea_level_height_msl") or [None])[0])
-    uv_now = _num((weather_h.get("uv_index") or [None])[0])
-    temp_now = _num((weather_h.get("temperature_2m") or [None])[0])
-    wind_now = _num((weather_h.get("wind_speed_10m") or [None])[0])
-    gust_now = _num((weather_h.get("wind_gusts_10m") or [None])[0])
-    wind_dir_now = _num((weather_h.get("wind_direction_10m") or [None])[0])
+    now_i, clock_aligned = _reading_index(hours)
+    now = hours[now_i] if hours else None
+    weather_at = weather_index.get(times[now_i], now_i) if times and now_i < len(times) else now_i
+
+    def at(bucket, key, idx):
+        arr = bucket.get(key) or []
+        if idx is None or idx >= len(arr):
+            return None
+        return _num(arr[idx])
+
+    wave_now = at(marine_h, "wave_height", now_i)
+    period_now = at(marine_h, "wave_period", now_i)
+    dir_now = at(marine_h, "wave_direction", now_i)
+    swell_now = at(marine_h, "swell_wave_height", now_i)
+    current_now = at(marine_h, "ocean_current_velocity", now_i)
+    sea_now = at(marine_h, "sea_level_height_msl", now_i)
+    uv_now = at(weather_h, "uv_index", weather_at)
+    temp_now = at(weather_h, "temperature_2m", weather_at)
+    wind_now = at(weather_h, "wind_speed_10m", weather_at)
+    gust_now = at(weather_h, "wind_gusts_10m", weather_at)
+    wind_dir_now = at(weather_h, "wind_direction_10m", weather_at)
     shore_now = is_onshore(dir_now, facing)
 
     if wave_now is None:
@@ -391,6 +426,7 @@ def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "
             "wind_gusts_kmh": None if gust_now is None else round(gust_now, 1),
             "wind_direction_deg": None if wind_dir_now is None else round(wind_dir_now),
             "onshore": shore_now,
+            "clock_aligned": clock_aligned,
         },
         "windows": _group(hours),
         "hours": hours,

@@ -123,6 +123,101 @@ def test_missing_uv_is_not_scored_as_calm_weather():
     assert report["hours"]
 
 
+def test_tomorrow_hours_survive_a_missing_zone_database():
+    from datetime import datetime, timedelta
+
+    from agents.crew import _render, _tomorrow_hours
+    from services.clock import india_zone
+
+    zone = india_zone()
+    tomorrow = (datetime.now(zone) + timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0)
+    today = datetime.now(zone).replace(hour=8, minute=0, second=0, microsecond=0)
+    hours = [
+        {"iso": today.isoformat(), "label": "today", "status": "open", "reason": "today"},
+        {"iso": tomorrow.isoformat(), "label": "tomorrow morning", "status": "open", "reason": "wave 0.9m"},
+    ]
+    assert [hour["label"] for hour in _tomorrow_hours(hours)] == ["tomorrow morning"]
+    intent = parse_intent("Is Marina Beach suitable for swimming tomorrow morning?")
+    report = {
+        "name": "Marina Beach",
+        "state": "Tamil Nadu",
+        "available": True,
+        "persona": "swim",
+        "source": "open-meteo",
+        "fetched_at": today.isoformat(),
+        "stale": False,
+        "score": {"label": "favourable forecast", "score": 80, "category": "SAFE", "missing": []},
+        "now": {"wave_height_m": 0.9, "onshore": False},
+        "hours": hours,
+        "windows": [],
+        "advisories": [],
+        "quality": {"status": "CURRENT"},
+    }
+    text = _render(intent, [report], [{}], {}, None)
+    assert "Tomorrow in Asia/Kolkata" in text
+    assert "not permission to swim" in text
+    assert "SAFE" not in text
+
+
+def test_live_report_scores_the_clock_hour_not_midnight():
+    from datetime import datetime, timedelta
+
+    from services.clock import india_zone
+
+    zone = india_zone()
+    clock = datetime.now(zone).replace(minute=0, second=0, microsecond=0)
+    start = clock - timedelta(hours=3)
+    stamps = [(start + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(8)]
+    sea = marine(0.4, count=8)
+    sky = weather(count=8)
+    sea["hourly"]["time"] = stamps
+    sky["hourly"]["time"] = stamps
+    sea["hourly"]["wave_height"] = [1.8, 1.8, 1.8, 0.5, 0.5, 0.5, 0.5, 0.5]
+    sky["hourly"]["uv_index"] = [0, 0, 0, 6, 6, 6, 6, 6]
+    sea["_fetched_at"] = clock.isoformat()
+    sky["_fetched_at"] = clock.isoformat()
+    beach = {"id": "tn_001", "name": "Marina Beach", "state": "Tamil Nadu", "lat": 13.05, "lon": 80.28}
+    report = build_live_report(beach, sea, sky, "swim")
+    assert report["hour_index_checked"] == 3
+    assert report["now"]["clock_aligned"] is True
+    assert report["now"]["wave_height_m"] == 0.5
+    assert report["now"]["uv_index"] == 6.0
+    assert f"{clock.hour:02d}:00" in report["now"]["time"]
+
+
+def test_follow_up_keeps_the_beach_and_admits_an_empty_hotel_list():
+    from agents.crew import _render
+
+    hotels = parse_intent("Find hotels near that beach.", {"id": "ka_003", "name": "Kudle Beach"})
+    assert hotels.kind == "amenities"
+    assert hotels.follow_up is True
+    assert hotels.beaches[0]["id"] == "ka_003"
+    moved = parse_intent("Move the visit to tomorrow.", {"id": "ka_003", "name": "Kudle Beach"})
+    assert moved.follow_up is True
+    assert moved.beaches[0]["id"] == "ka_003"
+    assert moved.when == "tomorrow"
+    assert moved.kind != "attractions"
+    kids = parse_intent("Is it safe for kids?", {"id": "ka_003", "name": "Kudle Beach"})
+    assert kids.follow_up is True
+    assert kids.persona == "kids"
+    report = {
+        "name": "Kudle Beach",
+        "state": "Karnataka",
+        "available": True,
+        "persona": "swim",
+        "source": "open-meteo",
+        "score": {"label": "favourable forecast", "score": 80, "category": "SAFE", "missing": []},
+        "now": {"wave_height_m": 0.5, "onshore": False},
+        "hours": [],
+        "windows": [],
+        "advisories": [],
+        "quality": {"status": "CURRENT"},
+    }
+    text = _render(hotels, [report], [{}], {"hotels": []}, None)
+    assert "no named hotels" in text.lower()
+    assert "invented" in text.lower()
+
+
 def test_compare_intent_separates_the_two_kovalam_beaches():
     asked = parse_intent("Compare Marina Beach, Elliot's Beach and Kovalam Beach in Chennai for tomorrow morning")
     ids = [beach["id"] for beach in asked.beaches]

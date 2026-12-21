@@ -43,7 +43,7 @@ Unweighted completion: 15 / 24 = 62.5%.
 
 Weighted score: verified packages sum to 59, and the three partial packages sum to 9 so they add 4.5. Total 63.5. Denominator 83 (seven P0 at 5, fifteen P1 at 3, one P2 at 2, one P3 at 1). Weighted progress: 63.5 / 83 = 76.5%.
 
-WP-12 passed on `9d9bd57` in GitHub Actions run 50768332327 (api and web). The clock-hour commit is the next push and is not in that run.
+WP-12 passed on `9d9bd57` in run 50768332327 and on the clock-hour commit `da45a54` in run 50771369434. Both api and web jobs succeeded. Node 20 actions printed a deprecation annotation. That annotation is not a failure.
 
 ## Production readiness
 
@@ -81,7 +81,7 @@ Acceptance for VERIFIED rows includes pytest on 2026-12-21: 21 passed, 1 skipped
 | WP-09 | Four ids, duplicates dropped | `routers/beaches.py` | catalog ids | `test_compare_endpoint_returns_one_row_per_beach` | distance needs a browser location | done |
 | WP-10 | Chennai query keeps `tn_003` and drops `kl_001` | `agents/crew.py` | catalog names | `test_compare_intent_separates_the_two_kovalam_beaches` | unnamed "Kovalam" still returns both coasts, on purpose | done |
 | WP-11 | Delay doubles and caps at 3600 | `agents/sentinel.py` | none | `test_worker_backoff_grows_and_then_caps` | the sleep loop was not executed | helper done |
-| WP-12 | `pytest` and `npm run build` on push | `.github/workflows/ci.yml` | GitHub | run 50768332327 on `9d9bd57` | the clock-hour commit still needs its own run | pipeline exists |
+| WP-12 | `pytest` and `npm run build` on push | `.github/workflows/ci.yml` | GitHub | run 50771369434 on `da45a54` | none for this pipeline | pipeline exists |
 | WP-13 | Page loads, search adds a beach, table or cards render | `apps/web/app/compare/page.tsx` | API | production build listed `/compare` | browser pass | small |
 | WP-14 | Hour chips use `report.hours` and do not call the API again | `components/beach/ShoreTimeline.tsx` | `/api/live` | build typecheck | browser pass | small |
 | WP-15 | `getSuitabilityLabel` returns `Catalog N` | `apps/web/lib/mapConfig.ts` | editorial score | build | map popup not opened | small |

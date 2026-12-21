@@ -8,7 +8,7 @@ Branch: `main`
 
 Start SHA: `1eeafe7bf4844e7a1527ef6a4ee89853da2c3e81`
 
-Pushed trust commit: `9d9bd57`. GitHub Actions run 50768332327 succeeded for that SHA. This file is in the later clock-hour commit on `main`. Read `git log -1` for that SHA. Do not treat `1eeafe7` or `9d9bd57` as the tip after this commit is pushed.
+Clock-hour commit `da45a54` is on `main`. GitHub Actions run 50771369434 succeeded for it. Trust commit `9d9bd57` passed in run 50768332327. Read `git log -1` after any later docs commit. Do not treat `1eeafe7` as the tip.
 
 ## What changed
 

@@ -65,7 +65,7 @@ Next milestone is WP-22: a free always-on API host that keeps SSE, WebSockets, P
 
 ## Package notes
 
-Acceptance for the new VERIFIED rows, 2026-12-21: pytest 26 passed, 0 skipped. `npm run build` compiled, lint-checked, and generated 141 pages. Playwright `e2e/journeys.spec.ts` 15 passed (viewports 360, 390, 430, 768, 1024, 1440). GitHub Actions for this push is recorded in the session handoff after the run finishes.
+Acceptance for the new VERIFIED rows, 2026-12-21: pytest 26 passed, 0 skipped. `npm run build` compiled, lint-checked, and generated 141 pages. Playwright `e2e/journeys.spec.ts` 15 passed (viewports 360, 390, 430, 768, 1024, 1440). GitHub Actions run 50782773071 succeeded for `ec10aeb`: api, web, and e2e. https://github.com/jeffybrailin/ShoreCast/actions/runs/50782773071
 
 | ID | Acceptance | Files | Depends on | Evidence | Remaining | Effort left |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -30,7 +30,9 @@ Do not commit `apps/api/data/`, `.env`, the AppData Postgres or Redis binaries, 
 
 ## Next command
 
-Push with the GitHub credential helper, then read the new Actions run. The e2e job installs Chromium. Do not regenerate `apps/web/package-lock.json` with npm 11. CI uses npm 10.8.2 and Node 20.
+Run 50782773071 succeeded on `ec10aeb` (api, web, and e2e). https://github.com/jeffybrailin/ShoreCast/actions/runs/50782773071
+
+Do not regenerate `apps/web/package-lock.json` with npm 11. CI uses npm 10.8.2 and Node 20.
 
 ## Files to read first
 

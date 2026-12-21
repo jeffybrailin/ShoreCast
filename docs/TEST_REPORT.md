@@ -35,7 +35,7 @@ Playwright, from `apps/web`, `npx playwright test e2e/journeys.spec.ts`: 15 pass
 
 Passed: six widths with no page errors and overflow within 8px; catalog map popup; Kudle and Marina compare; family chat then "Still Kudle"; refused Open-Meteo with no score; Accept once; Keep original; two browser contexts; socket reconnect; logout then history 401.
 
-Not run: a public URL. GitHub Actions for the e2e job runs on the push that contains this file.
+Not run: a public URL. GitHub Actions run 50782773071 passed api, web, and e2e on `ec10aeb`.
 - Postgres roundtrip
 - A hosted URL
 

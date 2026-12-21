@@ -1,33 +1,17 @@
 import type { Metadata } from "next";
-import { Inter, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { ThemeProvider } from "next-themes";
 import SOSButton from "@/components/ui/SOSButton";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-sans",
-  weight: ["300","400","500","600","700","800","900"],
-  display: "swap",
-});
-
-const displayFont = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  variable: "--font-display",
-  weight: ["400","500","600","700","800"],
-  display: "swap",
-});
-
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-  weight: ["400","500","700"],
-  display: "swap",
-});
+// Bundle Latin variable fonts so builds do not depend on Google Fonts at build time.
+const inter = localFont({ src: "./fonts/inter.woff2", variable: "--font-sans", weight: "100 900", display: "swap" });
+const displayFont = localFont({ src: "./fonts/plus-jakarta-sans.woff2", variable: "--font-display", weight: "200 800", display: "swap" });
+const mono = localFont({ src: "./fonts/jetbrains-mono.woff2", variable: "--font-mono", weight: "100 800", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Shorecast — India's Coastal Intelligence",
-  description: "Discover 130+ Indian beaches with real-time safety scores, nearby hotels, restaurants, and AI-driven travel planning.",
+  description: "Explore 130+ Indian beaches, review available coastal forecasts and official advisory links, and plan a trip.",
   keywords: ["India beaches", "coastal safety", "beach travel", "Goa", "Kerala", "Maharashtra"],
 };
 

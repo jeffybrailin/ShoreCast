@@ -9,7 +9,8 @@ import { apiBase, authorizedSession, ensureSession, sessionHeaders } from "@/lib
 
 interface ActivityItem { id: string; time: string; activity: string; location: string; status: string; agent_notes: string | null; weather_dependency: boolean }
 interface ItineraryDay { date: string; items: ActivityItem[] }
-interface Itinerary { id: string; title: string; destination: string; status: string; days: ItineraryDay[]; mutations: object[]; created_at: string }
+interface Proposal { message: string; affected_item_ids: string[]; severity?: string }
+interface Itinerary { id: string; title: string; destination: string; status: string; days: ItineraryDay[]; mutations: object[]; created_at: string; pending_proposal?: Proposal | null }
 
 const STATUS_ICON: Record<string, React.ReactNode> = {
   scheduled: <CheckCircle className="w-3.5 h-3.5 text-green-500" />,
@@ -66,6 +67,19 @@ export default function ItineraryPage() {
       setExpanded(it.id);
     } catch { alert("Could not connect to API. Start the backend first."); }
     setCreating(false);
+  };
+
+  const decide = async (id: string, action: "accept" | "reject") => {
+    const session = await ensureSession();
+    const response = await fetch(`${apiBase()}/api/itinerary/${id}/proposal/${action}`, {
+      method: "POST",
+      headers: sessionHeaders(session.sessionId, session.token),
+    });
+    if (!response.ok) {
+      setLoadError("The proposal could not be updated.");
+      return;
+    }
+    await load();
   };
 
   const toggleInterest = (i: string) => {
@@ -173,6 +187,16 @@ export default function ItineraryPage() {
 
             {expanded===it.id && (
               <div className="border-t px-4 pb-4 space-y-4" style={{ borderColor: "var(--c-border)" }}>
+                {it.pending_proposal && (
+                  <div className="rounded-xl p-3 space-y-2" style={{ background: "rgba(217,119,6,0.08)", border: "1px solid rgba(217,119,6,0.35)" }}>
+                    <p className="text-xs font-bold">Proposed change. The saved plan is still the one below.</p>
+                    <p className="text-[11px]" style={{ color: "var(--c-muted)" }}>{it.pending_proposal.message}</p>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => decide(it.id, "accept")} className="rounded-lg px-3 py-1 text-[11px] font-black" style={{ background: "var(--c-text)", color: "var(--c-bg)" }}>Accept</button>
+                      <button type="button" onClick={() => decide(it.id, "reject")} className="rounded-lg px-3 py-1 text-[11px] font-black" style={{ border: "1px solid var(--c-border)" }}>Keep original</button>
+                    </div>
+                  </div>
+                )}
                 {it.days.map((day, di) => (
                   <div key={di}>
                     <p className="text-xs font-black uppercase tracking-wider py-2" style={{ color: "var(--c-muted)" }}>

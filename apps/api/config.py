@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     persistence: str = "auto"
     shorecast_data_dir: str = ""
     sentinel_embedded: bool = True
-    sentinel_interval_seconds: int = 45
+    sentinel_interval_seconds: int = 600
     rate_limit_enabled: bool = True
     rate_limit_per_minute: int = 120
     rate_limit_chat_per_minute: int = 20

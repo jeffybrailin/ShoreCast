@@ -157,6 +157,7 @@ export default function DashboardPage() {
             {[
               { href: "/dashboard", icon: Map, label: "Dashboard", active: true },
               { href: "/explore", icon: Compass, label: "Explore" },
+              { href: "/compare", icon: TrendingUp, label: "Compare" },
               { href: "/itinerary", icon: TrendingUp, label: "Plan" },
               { href: "/emergency", icon: ShieldAlert, label: "Safety" },
             ].map(({ href, icon: Icon, label, active }) => (

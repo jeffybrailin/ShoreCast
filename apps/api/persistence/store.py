@@ -47,6 +47,15 @@ def data_dir() -> str:
     return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data"))
 
 
+def _json_field(row, key):
+    if key not in row.keys() or row[key] is None:
+        return None
+    value = row[key]
+    if isinstance(value, str):
+        return json.loads(value)
+    return value
+
+
 def _split_sql(sql: str) -> list[str]:
     statements = []
     buf: list[str] = []
@@ -275,12 +284,13 @@ class PostgresStore:
         self.pool = pool
 
     async def migrate(self):
-        path = os.path.join(os.path.dirname(__file__), "..", "db", "migrations", "003_operations.sql")
-        with open(path, encoding="utf-8") as handle:
-            sql = handle.read()
+        folder = os.path.join(os.path.dirname(__file__), "..", "db", "migrations")
         async with self.pool.acquire() as conn:
-            for statement in _split_sql(sql):
-                await conn.execute(statement)
+            for name in ("003_operations.sql", "004_itinerary_proposals.sql"):
+                with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                    sql = handle.read()
+                for statement in _split_sql(sql):
+                    await conn.execute(statement)
         logger.info("Operations schema is ready")
 
     async def create_session(self) -> dict:
@@ -399,6 +409,9 @@ class PostgresStore:
             "days_count": row["days_count"],
             "mutations": mutations or [],
             "last_hazard_sig": row["last_hazard_sig"],
+            "pending_proposal": _json_field(row, "pending_proposal"),
+            "versions": _json_field(row, "versions") or [],
+            "auto_apply": bool(row["auto_apply"]) if "auto_apply" in row.keys() else False,
             "created_at": row["created_at"].isoformat(),
         }
 
@@ -448,15 +461,20 @@ class PostgresStore:
                 updated = mutator(current)
                 if updated is None or row is None:
                     return None
+                pending = updated.get("pending_proposal")
                 await conn.execute(
                     """UPDATE itineraries
                        SET status = $2, days = $3::jsonb, mutations = $4::jsonb,
-                           last_hazard_sig = $5, updated_at = NOW()
+                           last_hazard_sig = $5, pending_proposal = $6::jsonb,
+                           versions = $7::jsonb, auto_apply = $8, updated_at = NOW()
                        WHERE id = $1""",
                     itinerary_id, updated.get("status") or "active",
                     json.dumps(updated.get("days") or []),
                     json.dumps(updated.get("mutations") or []),
                     updated.get("last_hazard_sig"),
+                    None if pending is None else json.dumps(pending),
+                    json.dumps(updated.get("versions") or []),
+                    bool(updated.get("auto_apply")),
                 )
         return updated
 

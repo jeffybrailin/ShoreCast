@@ -140,6 +140,9 @@ export default async function BeachDetailPage({ params }: { params: Promise<{ id
         </div>
 
         <LiveConditions beachId={beach.id} />
+        <Link href={`/compare?ids=${beach.id}`} className="inline-flex text-xs font-bold underline" style={{ color: "var(--c-text)" }}>
+          Compare this beach
+        </Link>
 
         {/* ── NEARBY HOTELS ──────────────────────────────── */}
         <div>

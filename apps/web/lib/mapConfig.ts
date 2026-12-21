@@ -10,8 +10,5 @@ export function getSuitabilityColor(score: number): string {
 }
 
 export function getSuitabilityLabel(score: number): string {
-  if (score >= 75) return "SAFE";
-  if (score >= 50) return "CAUTION";
-  if (score >= 25) return "DANGER";
-  return "CRITICAL";
+  return `Catalog ${Math.round(score)}`;
 }

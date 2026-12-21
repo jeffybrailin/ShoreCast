@@ -1,4 +1,5 @@
 """Itinerary management with agent mutation support."""
+import copy
 import uuid
 import logging
 from datetime import datetime, timedelta, timezone
@@ -85,9 +86,103 @@ async def create_itinerary_record(user_id: str, title: str, destination: str, da
         "days_count": days,
         "mutations": [],
         "last_hazard_sig": None,
+        "pending_proposal": None,
+        "versions": [],
+        "auto_apply": False,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     return await get_store().save_itinerary(it)
+
+
+async def propose_itinerary_revision(itinerary_id: str, hazard: dict) -> dict:
+    """Store a revision. Leave the accepted days in place until the user accepts."""
+    result = {"proposed": False}
+
+    def apply(it):
+        if not it:
+            result["error"] = "missing"
+            return None
+        signature = hazard.get("signature")
+        pending = it.get("pending_proposal") or {}
+        if signature and (it.get("last_hazard_sig") == signature or pending.get("signature") == signature):
+            result["duplicate"] = True
+            return it
+        affected = [
+            item["id"]
+            for day in it.get("days") or []
+            for item in day.get("items") or []
+            if item.get("weather_dependency") and item.get("status") == "scheduled"
+        ]
+        if not affected:
+            return it
+        it.setdefault("versions", [])
+        if not any(version.get("reason") == "original" for version in it["versions"]):
+            it["versions"].append({
+                "saved_at": datetime.now(timezone.utc).isoformat(),
+                "reason": "original",
+                "days": copy.deepcopy(it.get("days") or []),
+            })
+        message = hazard.get("message") or "Forecast threshold crossed"
+        it["pending_proposal"] = {
+            "signature": signature,
+            "message": message,
+            "severity": hazard.get("max_severity") or "HIGH",
+            "affected_item_ids": affected,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if signature:
+            it["last_hazard_sig"] = signature
+        it["status"] = "proposal_pending"
+        result["proposed"] = True
+        result["affected_item_ids"] = affected
+        return it
+
+    await get_store().update_itinerary(itinerary_id, apply)
+    return result
+
+
+async def accept_itinerary_proposal(itinerary_id: str) -> dict:
+    current = await get_store().get_itinerary(itinerary_id)
+    proposal = (current or {}).get("pending_proposal")
+    if not proposal:
+        return {"applied": False, "error": "no proposal"}
+
+    def stage(it):
+        if not it or not it.get("pending_proposal"):
+            return it
+        it.setdefault("versions", []).append({
+            "saved_at": datetime.now(timezone.utc).isoformat(),
+            "reason": "before proposal accept",
+            "days": copy.deepcopy(it.get("days") or []),
+        })
+        it["pending_proposal"] = None
+        it["last_hazard_sig"] = None
+        return it
+
+    await get_store().update_itinerary(itinerary_id, stage)
+    result = await mutate_itinerary_for_hazard(itinerary_id, {
+        "signature": proposal.get("signature"),
+        "message": proposal.get("message"),
+        "max_severity": "CRITICAL" if proposal.get("severity") == "CRITICAL" else "HIGH",
+    }, proposal.get("affected_item_ids"))
+    result["applied"] = bool(result.get("mutated_count"))
+    return result
+
+
+async def reject_itinerary_proposal(itinerary_id: str) -> dict:
+    result = {"rejected": False}
+
+    def apply(it):
+        if not it or not it.get("pending_proposal"):
+            return it
+        it["pending_proposal"] = None
+        if it.get("status") == "proposal_pending":
+            it["status"] = "active"
+        result["rejected"] = True
+        return it
+
+    await get_store().update_itinerary(itinerary_id, apply)
+    return result
 
 
 async def mutate_itinerary_for_hazard(itinerary_id: str, hazard: dict, affected_item_ids: list | None = None) -> dict:
@@ -192,6 +287,26 @@ async def agent_mutate(itinerary_id: str, req: MutateRequest, session_id: str = 
     if result.get("error"):
         raise HTTPException(404, "Itinerary not found")
     return result
+
+
+@router.post("/{itinerary_id}/proposal/accept")
+async def accept_proposal(itinerary_id: str, session_id: str = Depends(require_session)):
+    it = await get_store().get_itinerary(itinerary_id)
+    if not it:
+        raise HTTPException(404, "Itinerary not found")
+    if not _owns(it, session_id):
+        raise HTTPException(403, "That itinerary belongs to another session")
+    return await accept_itinerary_proposal(itinerary_id)
+
+
+@router.post("/{itinerary_id}/proposal/reject")
+async def reject_proposal(itinerary_id: str, session_id: str = Depends(require_session)):
+    it = await get_store().get_itinerary(itinerary_id)
+    if not it:
+        raise HTTPException(404, "Itinerary not found")
+    if not _owns(it, session_id):
+        raise HTTPException(403, "That itinerary belongs to another session")
+    return await reject_itinerary_proposal(itinerary_id)
 
 
 @router.get("/{itinerary_id}/mutations")

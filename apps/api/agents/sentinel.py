@@ -6,6 +6,7 @@ again and a second worker loses the lease.
 """
 import asyncio
 import logging
+import random
 import socket
 from datetime import datetime, timezone
 
@@ -18,6 +19,23 @@ from services.windows import build_live_report
 
 logger = logging.getLogger(__name__)
 SENTINEL_RUNNING = False
+LAST_SUCCESS = None
+LAST_ERROR = None
+
+
+def next_delay(failures: int, interval_seconds: int) -> float:
+    """Provider cadence when healthy, exponential backoff after a failed pass."""
+    if failures <= 0:
+        return float(interval_seconds)
+    return float(min(3600, interval_seconds * (2 ** min(failures, 5))))
+
+
+def worker_status() -> dict:
+    return {
+        "running": SENTINEL_RUNNING,
+        "last_success": LAST_SUCCESS,
+        "last_error": LAST_ERROR,
+    }
 
 
 def _decision(report: dict) -> tuple[str, float] | None:
@@ -151,37 +169,58 @@ async def watch_once(fetch_marine=None, fetch_weather=None) -> list[dict]:
                 })
                 itinerary_id = watch.get("itinerary_id")
                 if itinerary_id:
-                    from routers.itinerary import mutate_itinerary_for_hazard
-                    result = await mutate_itinerary_for_hazard(itinerary_id, {
+                    saved = await get_store().get_itinerary(itinerary_id)
+                    hazard = {
                         "max_severity": "CRITICAL" if category == "CRITICAL" else "HIGH",
                         "message": message,
                         "signature": signature,
-                    })
-                    if result.get("mutated_count"):
-                        events.append({
-                            "type": "itinerary_mutated",
-                            "beach_name": beach["name"],
-                            "severity": category,
-                            "itinerary_id": itinerary_id,
-                            "message": (
-                                f"Navigator moved {result['mutated_count']} weather-dependent item"
-                                f"{'s' if result['mutated_count'] != 1 else ''} on the {beach['name']} plan. {message}"
-                            ),
-                            "session_id": session_id,
-                            "timestamp": stamp,
-                            "agent": "Navigator",
-                        })
+                    }
+                    if saved and saved.get("auto_apply"):
+                        from routers.itinerary import mutate_itinerary_for_hazard
+                        result = await mutate_itinerary_for_hazard(itinerary_id, hazard)
+                        if result.get("mutated_count"):
+                            events.append({
+                                "type": "itinerary_mutated",
+                                "beach_name": beach["name"],
+                                "severity": category,
+                                "itinerary_id": itinerary_id,
+                                "message": (
+                                    f"Navigator moved {result['mutated_count']} weather-dependent item"
+                                    f"{'s' if result['mutated_count'] != 1 else ''} on the {beach['name']} plan. {message}"
+                                ),
+                                "session_id": session_id,
+                                "timestamp": stamp,
+                                "agent": "Navigator",
+                            })
+                    else:
+                        from routers.itinerary import propose_itinerary_revision
+                        result = await propose_itinerary_revision(itinerary_id, hazard)
+                        if result.get("proposed"):
+                            events.append({
+                                "type": "itinerary_proposal",
+                                "beach_name": beach["name"],
+                                "severity": category,
+                                "itinerary_id": itinerary_id,
+                                "message": (
+                                    f"Navigator proposed a change for {beach['name']}. "
+                                    f"The saved plan is unchanged until you accept it. {message}"
+                                ),
+                                "session_id": session_id,
+                                "timestamp": stamp,
+                                "agent": "Navigator",
+                            })
             await update_watch(session_id, beach_id, last_sig=signature, last_score=score)
         elif not dangerous and watch.get("last_sig"):
             await update_watch(session_id, beach_id, last_sig=None, last_score=score)
     return events
 
 
-async def sentinel_loop(interval_seconds: int = 45, publish: bool = False):
-    global SENTINEL_RUNNING
+async def sentinel_loop(interval_seconds: int = 600, publish: bool = False):
+    global SENTINEL_RUNNING, LAST_SUCCESS, LAST_ERROR
     SENTINEL_RUNNING = True
     holder = socket.gethostname()
-    logger.info("Warden watch started (publish=%s)", publish)
+    failures = 0
+    logger.info("Warden watch started (publish=%s, interval=%ss)", publish, interval_seconds)
     await asyncio.sleep(5)
 
     while SENTINEL_RUNNING:
@@ -194,11 +233,17 @@ async def sentinel_loop(interval_seconds: int = 45, publish: bool = False):
                         await get_store().publish_event(event)
                     else:
                         await deliver(event)
+                LAST_SUCCESS = datetime.now(timezone.utc).isoformat()
+                LAST_ERROR = None
+                failures = 0
             else:
                 logger.info("Warden lease held by another worker")
         except Exception as exc:
+            failures += 1
+            LAST_ERROR = str(exc)
             logger.error("Warden watch error: %s", exc)
-        await asyncio.sleep(interval_seconds)
+        delay = next_delay(failures, interval_seconds) * random.uniform(0.85, 1.15)
+        await asyncio.sleep(delay)
 
 
 def stop_sentinel():

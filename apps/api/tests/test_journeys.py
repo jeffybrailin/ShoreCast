@@ -101,19 +101,30 @@ async def test_forecast_change_threshold_updates_itinerary_once(calm, monkeypatc
 
     events = await watch_once(fetch_marine=rough, fetch_weather=same_weather)
     alerts = [event for event in events if event["type"] == "marine_alert" and event["session_id"] == session["session_id"]]
-    moves = [event for event in events if event["type"] == "itinerary_mutated" and event["session_id"] == session["session_id"]]
+    proposals = [event for event in events if event["type"] == "itinerary_proposal" and event["session_id"] == session["session_id"]]
     assert alerts
-    assert moves
+    assert proposals
     assert alerts[0]["beach_name"] == "Kudle Beach"
     assert "forecast" in alerts[0]["message"].lower()
 
     updated = await get_store().get_itinerary(plan["id"])
-    assert updated["status"] in ("rescheduled", "emergency_pivoted")
-    assert updated["mutations"]
+    assert updated["status"] == "proposal_pending"
+    assert updated["pending_proposal"]["affected_item_ids"]
+    assert any(item["status"] == "scheduled" for day in updated["days"] for item in day["items"])
+    original = next(version for version in updated["versions"] if version["reason"] == "original")
+    assert original["days"]
 
     again = await watch_once(fetch_marine=rough, fetch_weather=same_weather)
-    repeat = [event for event in again if event["type"] == "marine_alert" and event["session_id"] == session["session_id"]]
+    repeat = [event for event in again if event["type"] in ("marine_alert", "itinerary_proposal") and event["session_id"] == session["session_id"]]
     assert repeat == []
+
+    from routers.itinerary import accept_itinerary_proposal
+    accepted = await accept_itinerary_proposal(plan["id"])
+    assert accepted["applied"] is True
+    revised = await get_store().get_itinerary(plan["id"])
+    assert revised["pending_proposal"] is None
+    assert revised["status"] in ("rescheduled", "emergency_pivoted")
+    assert revised["mutations"]
 
 
 @pytest.mark.asyncio

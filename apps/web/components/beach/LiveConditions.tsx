@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Waves, Wind, Sun, Thermometer } from "lucide-react";
+import ShoreTrust, { type ForecastQuality } from "./ShoreTrust";
+import ShoreTimeline, { type TimelineHour } from "./ShoreTimeline";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -21,7 +23,9 @@ interface LiveReport {
   fetched_at?: string | null;
   stale?: boolean;
   advisories?: Array<{ source: string; severity: string; message: string; note?: string }>;
-  score: { score: number; category: string; color: string; missing?: string[] } | null;
+  score: { score: number; category: string; label?: string; color: string; missing?: string[] } | null;
+  quality?: ForecastQuality;
+  hours?: TimelineHour[];
   now: {
     time: string | null;
     status: string;
@@ -45,15 +49,18 @@ const STATUS_COLOR: Record<string, string> = {
   closed: "#EF4444",
 };
 
+const PERSONAS = ["swim", "kids", "surf", "snorkel"] as const;
+
 export default function LiveConditions({ beachId }: { beachId: string }) {
   const [report, setReport] = useState<LiveReport | null>(null);
   const [error, setError] = useState("");
+  const [persona, setPersona] = useState<(typeof PERSONAS)[number]>("swim");
 
   useEffect(() => {
     let stop = false;
     const load = async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/live/${beachId}`, { cache: "no-store" });
+        const res = await fetch(`${API_BASE}/api/live/${beachId}?persona=${persona}`, { cache: "no-store" });
         if (!res.ok) throw new Error("Live feed failed");
         const data = await res.json();
         if (!stop) {
@@ -77,7 +84,7 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
       stop = true;
       clearInterval(timer);
     };
-  }, [beachId]);
+  }, [beachId, persona]);
 
   if (error && !report) {
     return (
@@ -112,8 +119,27 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
     { label: "Temp", value: now.temperature_c == null ? "—" : String(now.temperature_c), unit: "°C", Icon: Thermometer, color: "#EF4444" },
   ];
 
+  const label = score.label || score.category;
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        {PERSONAS.map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => setPersona(item)}
+            className="rounded-full px-3 py-1 text-[10px] font-black uppercase"
+            style={{
+              background: persona === item ? "var(--c-text)" : "var(--c-card)",
+              color: persona === item ? "var(--c-bg)" : "var(--c-muted)",
+              border: "1px solid var(--c-border)",
+            }}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+      <ShoreTrust quality={report.quality} />
       <div className="rounded-2xl p-4" style={{ background: "var(--c-card)", border: "1px solid var(--c-border)" }}>
         <div className="flex items-center justify-between mb-3">
           <div>
@@ -132,7 +158,7 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
           <div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, score.score))}%`, background: score.color }} />
         </div>
         <p className="text-[10px] mt-2" style={{ color: "var(--c-muted)" }}>
-          Forecast {score.category} for {report.persona}, not an official advisory. {now.reason}
+          {label} for {report.persona}. Not an official advisory and not permission to enter the water. {now.reason}
           {score.missing && score.missing.length > 0 ? ` Missing from this forecast: ${score.missing.join(", ")}.` : ""}
           {now.wave_period_s != null ? ` Period ${now.wave_period_s}s.` : ""}
         </p>
@@ -184,6 +210,7 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
             {report.advisories[0].source} headline ({report.advisories[0].severity}): {report.advisories[0].message}. {report.advisories[0].note}
           </p>
         )}
+        <ShoreTimeline hours={report.hours || []} />
         {report.sea_level_lows?.[0] && (
           <p className="text-[10px] mt-2" style={{ color: "var(--c-muted)" }}>
             Next lower model sea level: {report.sea_level_lows[0].time} ({report.sea_level_lows[0].height_m} m). This is not a port tide table.

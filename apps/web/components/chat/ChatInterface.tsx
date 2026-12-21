@@ -141,7 +141,7 @@ export default function ChatInterface() {
     if (lastMessage.type === "conditions" && lastMessage.message) {
       setLiveLine(String(lastMessage.message));
     }
-    if ((lastMessage.type === "marine_alert" || lastMessage.type === "itinerary_mutated") && lastMessage.message) {
+    if ((lastMessage.type === "marine_alert" || lastMessage.type === "itinerary_mutated" || lastMessage.type === "itinerary_proposal") && lastMessage.message) {
       const text = String(lastMessage.message);
       if (spoken.current === text) return;
       spoken.current = text;

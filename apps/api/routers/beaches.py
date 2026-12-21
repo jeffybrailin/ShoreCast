@@ -52,6 +52,55 @@ async def live_beach(beach_id: str, persona: str = Query("swim", pattern="^(swim
     return build_live_report(beach, marine, weather, persona)
 
 
+@router.get("/compare")
+async def compare_beaches(
+    ids: str = Query(..., min_length=2, max_length=80),
+    persona: str = Query("swim", pattern="^(swim|kids|surf|snorkel|family|relax|photo|sightsee)$"),
+):
+    """Live forecast comparison for up to four catalog beaches. One fetch per beach."""
+    if persona in ("family", "relax", "photo", "sightsee"):
+        persona = "kids" if persona == "family" else "swim"
+    chosen = []
+    seen = set()
+    for raw in ids.split(","):
+        beach_id = raw.strip()
+        if not beach_id or beach_id in seen:
+            continue
+        beach = get_beach_by_id(beach_id)
+        if not beach:
+            continue
+        seen.add(beach_id)
+        chosen.append(beach)
+        if len(chosen) == 4:
+            break
+    if not chosen:
+        return {"persona": persona, "beaches": [], "error": "Choose up to four beaches from the catalog."}
+
+    async def one(beach: dict) -> dict:
+        marine, weather = await asyncio.gather(
+            get_marine_data(beach["lat"], beach["lon"], days=2),
+            get_weather_data(beach["lat"], beach["lon"], days=2),
+        )
+        report = build_live_report(beach, marine, weather, persona)
+        return {
+            "id": beach["id"],
+            "name": beach["name"],
+            "state": beach["state"],
+            "lat": beach["lat"],
+            "lon": beach["lon"],
+            "available": report.get("available"),
+            "score": report.get("score"),
+            "now": report.get("now"),
+            "quality": report.get("quality"),
+            "windows": (report.get("windows") or [])[:3],
+            "official_advisories": report.get("official_advisories") or [],
+            "error": report.get("error"),
+        }
+
+    rows = await asyncio.gather(*(one(beach) for beach in chosen))
+    return {"persona": persona, "beaches": list(rows), "limit": 4}
+
+
 @router.get("/beaches/{beach_id}")
 async def get_beach_detail(beach_id: str):
     master = get_beach_by_id(beach_id)
@@ -123,6 +172,7 @@ async def ready_check():
     from config import get_settings
     from db.connection import get_pool
     from persistence.store import get_store
+    from agents.sentinel import worker_status
 
     settings = get_settings()
     store = get_store()
@@ -137,6 +187,7 @@ async def ready_check():
         "database": get_pool() is not None,
         "redis": get_redis() is not None,
         "worker": "embedded" if settings.sentinel_embedded else "external",
+        "worker_heartbeat": worker_status(),
         "reasons": reasons,
     }
     if reasons and settings.app_env == "production":

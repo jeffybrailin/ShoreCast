@@ -102,3 +102,61 @@ async def test_open_meteo_does_not_invent_a_forecast(monkeypatch):
     assert data["_source"] == "unavailable"
     assert "_mock" not in data
     assert data["hourly"] == {}
+
+
+def test_missing_uv_is_not_scored_as_calm_weather():
+    from datetime import datetime, timezone
+
+    beach = {"id": "ka_003", "name": "Kudle Beach", "state": "Karnataka", "lat": 14.54, "lon": 74.31}
+    sky = weather()
+    sky["hourly"]["uv_index"] = [None] * 12
+    fresh = datetime.now(timezone.utc).isoformat()
+    sea = marine(0.6)
+    sea["_fetched_at"] = fresh
+    sky["_fetched_at"] = fresh
+    report = build_live_report(beach, sea, sky, "swim")
+    assert report["available"] is True
+    assert report["score"]["components"]["uv_index"] is None
+    assert "uv" in report["score"]["missing"]
+    assert report["score"]["category"] != "SAFE"
+    assert report["quality"]["status"] == "PARTIAL"
+    assert report["hours"]
+
+
+def test_compare_intent_separates_the_two_kovalam_beaches():
+    asked = parse_intent("Compare Marina Beach, Elliot's Beach and Kovalam Beach in Chennai for tomorrow morning")
+    ids = [beach["id"] for beach in asked.beaches]
+    assert "tn_001" in ids
+    assert "tn_002" in ids
+    assert "tn_003" in ids
+    assert "kl_001" not in ids
+    assert asked.when == "tomorrow_morning"
+    assert asked.kind == "safety"
+
+
+def test_worker_backoff_grows_and_then_caps():
+    from agents.sentinel import next_delay
+
+    assert next_delay(0, 600) == 600
+    assert next_delay(1, 600) == 1200
+    assert next_delay(8, 600) == 3600
+
+
+def test_compare_endpoint_returns_one_row_per_beach(monkeypatch):
+    from fastapi.testclient import TestClient
+    from main import app
+
+    async def marine_fetch(*args, **kwargs):
+        return marine(0.7)
+
+    async def weather_fetch(*args, **kwargs):
+        return weather()
+
+    monkeypatch.setattr("routers.beaches.get_marine_data", marine_fetch)
+    monkeypatch.setattr("routers.beaches.get_weather_data", weather_fetch)
+    client = TestClient(app)
+    response = client.get("/api/compare?ids=tn_001,tn_002,tn_003,kl_001,tn_001")
+    assert response.status_code == 200
+    body = response.json()
+    assert [row["id"] for row in body["beaches"]] == ["tn_001", "tn_002", "tn_003", "kl_001"]
+    assert all(row["quality"]["provider"] == "open-meteo" for row in body["beaches"])

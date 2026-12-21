@@ -55,6 +55,7 @@ class Intent:
     beaches: list = field(default_factory=list)
     state: str | None = None
     follow_up: bool = False
+    when: str | None = None
 
 
 def _persona(text: str) -> str:
@@ -95,7 +96,13 @@ def _beaches_in(text: str) -> list[dict]:
             if beach["id"] not in seen:
                 hits.append(beach)
                 seen.add(beach["id"])
-    return hits[:3]
+    chennai = "chennai" in text or "tamil" in text
+    kerala = "kerala" in text or "thiruvananthapuram" in text
+    if chennai and not kerala:
+        hits = [beach for beach in hits if not (beach["name"] == "Kovalam Beach" and beach["state"] == "Kerala")]
+    if kerala and not chennai:
+        hits = [beach for beach in hits if not (beach["name"] == "Kovalam Beach" and beach["state"] == "Tamil Nadu")]
+    return hits[:4]
 
 
 def parse_intent(message: str, focus: dict | None = None) -> Intent:
@@ -115,7 +122,7 @@ def parse_intent(message: str, focus: dict | None = None) -> Intent:
         kind = "amenities"
     elif any(word in text for word in ("attraction", "things to do", "visit", "spots", "see near")):
         kind = "attractions"
-    elif any(word in text for word in ("safe", "swim", "wave", "tide", "weather", "condition", "wind", "uv")):
+    elif any(word in text for word in ("compare", "safe", "swim", "wave", "tide", "weather", "condition", "wind", "uv")):
         kind = "safety"
 
     amenity = None
@@ -126,6 +133,9 @@ def parse_intent(message: str, focus: dict | None = None) -> Intent:
 
     beaches = _beaches_in(text)
     state = _state_in(text)
+    when = None
+    if "tomorrow" in text:
+        when = "tomorrow_morning" if "morning" in text else "tomorrow"
     follow = False
     if not beaches and not state and any(word in text for word in ("there", "that beach", "same beach", "this beach", "it ")):
         if focus and focus.get("id"):
@@ -151,6 +161,7 @@ def parse_intent(message: str, focus: dict | None = None) -> Intent:
         beaches=beaches,
         state=state,
         follow_up=follow,
+        when=when,
     )
 
 
@@ -304,6 +315,23 @@ def _emergency(beach: dict) -> dict:
     }
 
 
+def _tomorrow_hours(hours: list[dict]) -> list[dict]:
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    tomorrow = (datetime.now(ZoneInfo("Asia/Kolkata")) + timedelta(days=1)).date()
+    chosen = []
+    for hour in hours:
+        try:
+            stamp = datetime.fromisoformat(hour["iso"])
+        except (TypeError, ValueError):
+            continue
+        if stamp.date() == tomorrow:
+            chosen.append(hour)
+    morning = [hour for hour in chosen if 6 <= datetime.fromisoformat(hour["iso"]).hour <= 11]
+    return morning or chosen[:4]
+
+
 def _render(intent: Intent, reports: list[dict], notes: list[dict], places: dict, plan: dict | None) -> str:
     if intent.beaches and not reports:
         names = ", ".join(beach["name"] for beach in intent.beaches)
@@ -326,10 +354,17 @@ def _render(intent: Intent, reports: list[dict], notes: list[dict], places: dict
         score = report["score"]
         now = report["now"]
         shore = "onshore" if now.get("onshore") else "offshore or cross-shore" if now.get("onshore") is False else "wind direction unknown"
+        label = score.get("label") or score["category"]
         lines.append(
-            f"Warden forecast: {score['category']} {score['score']}/100 for {report['persona']}. "
-            "This is an Open-Meteo score, not an official advisory."
+            f"Warden forecast: {label} {score['score']}/100 for {report['persona']}. "
+            "This is an Open-Meteo score, not an official advisory. "
+            "A favourable number is not permission to swim."
         )
+        quality = report.get("quality") or {}
+        if quality.get("status"):
+            lines.append(f"Data quality: {quality['status']}.")
+        if score.get("missing"):
+            lines.append("Left out of the score because the provider omitted them: " + ", ".join(score["missing"]) + ".")
         if report.get("stale"):
             lines.append("The forecast is cached and may be stale.")
         if report.get("fetched_at"):
@@ -360,6 +395,14 @@ def _render(intent: Intent, reports: list[dict], notes: list[dict], places: dict
             for window in windows[:4]:
                 span = window["start"] if window["start"] == window["end"] else f"{window['start']}–{window['end']}"
                 lines.append(f"- {span} {window['status']}: {window['reason']}")
+        if intent.when and intent.when.startswith("tomorrow"):
+            focused = _tomorrow_hours(report.get("hours") or [])
+            if focused:
+                lines.append("Tomorrow in Asia/Kolkata, inside this forecast horizon:")
+                for hour in focused[:4]:
+                    lines.append(f"- {hour['label']} {hour['status']}: {hour['reason']}")
+            else:
+                lines.append("This forecast does not include tomorrow. No hour was invented past the horizon.")
         if report.get("sea_level_lows"):
             low = report["sea_level_lows"][0]
             lines.append(f"Next lower sea level on the model: {low['time']} ({low['height_m']} m). This is model sea level, not a port tide table.")
@@ -396,7 +439,7 @@ def _render(intent: Intent, reports: list[dict], notes: list[dict], places: dict
         lines.append(f"Nearest police: {row['name']} ({row['distance_km']} km). Emergency 112.")
     if plan:
         lines.append(f"Navigator saved a {plan['days_count']} day plan for {plan['destination']} (id {plan['id'][:8]}).")
-        lines.append("Warden will watch this beach and move weather-dependent items if the score falls under 45.")
+        lines.append("Warden will watch this beach. If the forecast turns unfavourable, Navigator will propose a change and wait for you to accept it.")
     elif intent.kind == "itinerary":
         lines.append(f"I can save this as a plan for {primary} if you say how many days.")
     lines.append("Numbers are the Open-Meteo hour shown. No official swim bulletin is attached unless a feed is named. Ask me to watch a beach or change the plan.")
@@ -548,7 +591,7 @@ async def run_crew(message: str, session_id: str = "default"):
         primary = reports[0] if reports else None
         if primary and primary.get("score"):
             score = primary["score"]
-            warden_summary = f"{primary['name']} forecast {score['category']} {score['score']}/100"
+            warden_summary = f"{primary['name']} forecast {score.get('label') or score['category']} {score['score']}/100"
             if primary.get("recommendation"):
                 warden_summary += f" · advise {primary['recommendation']['category']} after a GDACS headline"
             yield await _trace(session_id, "Warden", warden_summary)

@@ -1,5 +1,13 @@
 from config import get_settings
 
+FORECAST_LABELS = {
+    "SAFE": "favourable forecast",
+    "CAUTION": "mixed forecast",
+    "DANGER": "unfavourable forecast",
+    "CRITICAL": "poor forecast",
+    "PARTIAL": "incomplete forecast",
+}
+
 
 def calculate_suitability_score(
     wave_height: float,
@@ -62,6 +70,61 @@ def calculate_suitability_score(
             "uv_index": uv_index,
             "tide_level_m": tide_level,
             "alert_severity": alert_severity,
+            "wind_speed_kmh": wind_speed,
+        },
+    }
+
+
+def score_present_readings(
+    wave_height: float,
+    uv_index: float | None = None,
+    tide_level: float | None = None,
+    wind_speed: float | None = None,
+) -> dict:
+    """Score only the readings that exist. Missing values are not treated as zero."""
+    settings = get_settings()
+    parts = []
+    wave_norm = min(max(wave_height, 0.0) / 4.0, 1.0)
+    parts.append((settings.suitability_wave_weight, 1.0 - wave_norm))
+    missing = []
+    if uv_index is None:
+        missing.append("uv")
+    else:
+        uv_norm = min(max(uv_index, 0.0) / 11.0, 1.0)
+        parts.append((settings.suitability_uv_weight, 1.0 - uv_norm))
+    if tide_level is None:
+        missing.append("sea_level")
+    else:
+        tide_norm = min(max(tide_level, 0.0) / 5.0, 1.0)
+        parts.append((settings.suitability_tide_weight, 1.0 - tide_norm))
+    if wind_speed is None:
+        missing.append("wind")
+    parts.append((settings.suitability_alert_weight, 1.0))
+    weight = sum(item[0] for item in parts) or 1.0
+    raw = sum(item[0] * item[1] for item in parts) / weight
+    final_score = max(0.0, min(100.0, raw * 100))
+    if final_score >= 75:
+        category = "SAFE"
+        color = "#0ea5e9"
+    elif final_score >= 50:
+        category = "CAUTION"
+        color = "#f97316"
+    elif final_score >= 25:
+        category = "DANGER"
+        color = "#dc2626"
+    else:
+        category = "CRITICAL"
+        color = "#7c3aed"
+    return {
+        "score": round(final_score, 1),
+        "category": category,
+        "color": color,
+        "missing": missing,
+        "components": {
+            "wave_height_m": wave_height,
+            "uv_index": uv_index,
+            "tide_level_m": tide_level,
+            "alert_severity": "LOW",
             "wind_speed_kmh": wind_speed,
         },
     }

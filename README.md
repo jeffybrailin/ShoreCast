@@ -153,7 +153,7 @@ See `apps/api/.env.example`. Never commit `.env`.
 2. Apply schema. `001_init_postgis.sql` loads the first time the database volume is created. The API applies `apps/api/db/migrations/003_operations.sql` on startup. That file does not need PostGIS.
 3. Set `APP_ENV=production`, `PERSISTENCE=postgres`, `SENTINEL_EMBEDDED=false`, a private `JWT_SECRET`, and `ALLOWED_ORIGINS` to the real site origin.
 4. API: `docker compose up -d api` or `uvicorn main:app --host 0.0.0.0 --port 8000` from `apps/api`.
-5. Worker: `docker compose up -d worker` or `python -m workers.sentinel` from `apps/api`. The worker exits if Postgres is down.
+5. Worker: `docker compose up -d worker` or `python -m workers.sentinel` from `apps/api`. The worker exits if Postgres is down. It checks active watches about every 10 minutes (`SENTINEL_INTERVAL_SECONDS`, default 600) and backs off after failures. The beach page refreshes the cached forecast about once a minute. A forecast change proposes an itinerary revision. The saved plan changes only when that session accepts it, unless `auto_apply` is set on the itinerary. Project status lives in `docs/PROJECT_STATUS.md`.
 6. Frontend: `cd apps/web && npm ci && npm run build && npm run start`. Set `NEXT_PUBLIC_API_URL` before the build.
 7. Probes: `GET /health` is liveness. `GET /ready` is 503 in production until Postgres is the store and `JWT_SECRET` is not the sample.
 

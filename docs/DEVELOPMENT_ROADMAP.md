@@ -1,14 +1,12 @@
 # Development roadmap
 
-Do these in order. Do not start the research items while WP-17, WP-19, or WP-22 are open.
+WP-17, WP-19, WP-20, and WP-21 are done locally. Do not start the research items while WP-22 is blocked.
 
-1. Click through `/beach/tn_001`, `/compare?ids=tn_001,tn_002,tn_003`, and an itinerary proposal in the browser.
-2. Apply migration 004 on Postgres and re-run the roundtrip test.
-3. Add Playwright for the ten scenarios in `TEST_REPORT.md`, using the forecast fixture rather than live Open-Meteo.
-4. Replace the query-string WebSocket token and add session deletion.
-5. Choose a WebSocket-capable API host and a Postgres host. Deploy only after their current free-tier limits are read. Record real URLs.
-6. Point MapLibre at an attributed tile host.
-7. Replace the dashboard hero with the beach the user last opened, its ShoreTrust state, and any pending proposal.
+1. Put the API, sentinel worker, Postgres, and Redis on a free host that stays awake for SSE and WebSockets. Use an account that already exists. Do not turn on billing. Record the public URL only after health, chat, and a socket succeed.
+2. Keep the Next app unpublished until `NEXT_PUBLIC_API_URL` is that public origin. Vercel can build the frontend. It does not run this FastAPI worker.
+3. If an IMD API key is issued, call one documented bulletin and store the body that comes back. Until then leave `official_advisories` empty.
+4. Point MapLibre at an attributed tile host.
+5. Replace the dashboard hero with the beach the user last opened, its ShoreTrust state, and any pending proposal.
 
 ## Research backlog
 
@@ -40,7 +38,7 @@ The same weights are used for every beach. Calibration needs local incident or g
 
 ### Observational data integration
 
-INCOIS and IMD homepages are linked. No JSON feed is called, because none was verified as open and permitted.
+INCOIS and IMD homepages are linked. IMD's JSON bulletin routes require a registered API key and a JWT (`https://api.imd.gov.in/public/index.php`). They were not called. INCOIS data holdings are downloads and visualisations, not a beach-alert feed. No bulletin is invented.
 
 ### Multilingual assistance
 

@@ -6,9 +6,9 @@ Command, from `apps/api`:
 
 `.\venv\Scripts\python.exe -m pytest -q --tb=line`
 
-Result: 21 passed, 1 skipped, 16 warnings, about 27s.
+Result: 26 passed, 0 skipped, 19 warnings, 37.6s.
 
-Skipped: `test_postgres_roundtrip_when_available`. `asyncpg.connect` could not reach Postgres, so migration 004 was not applied.
+`test_postgres_roundtrip_when_available` passed against portable Postgres on 127.0.0.1:5432. It applied 004 and 005, checked proposal defaults, concurrent `UPDATE`s, a new pool, and `delete_session`. A separate process restart kept a probe row and the new columns, then dropped only that probe table. `test_redis_ping_when_available` passed with RESP2.
 
 Passed additions:
 
@@ -23,7 +23,7 @@ Passed additions:
 
 Frontend, from `apps/web`:
 
-`npm run build` (Next.js 15.3.0). Compiled, typecheck passed, 141 pages, including `/compare`.
+`npx tsc --noEmit` exited 0. `npm run build` (Next.js 15.3.0) compiled, ran the lint step, and generated 141 pages. The first build attempt failed while downloading Google fonts; the retry succeeded. `npm run lint` is still the interactive Next prompt when no ESLint config exists, so it was not left running. The build's lint step is the one that passed.
 
 Browser, 2026-12-21, API on 127.0.0.1:8000 and Next on port 3001:
 
@@ -31,13 +31,11 @@ Browser, 2026-12-21, API on 127.0.0.1:8000 and Next on port 3001:
 - `/compare?ids=tn_001,tn_002,tn_003` showed Marina, Elliot's, and Tamil Nadu Kovalam as CURRENT favourable forecasts, with the official advisory column unavailable. The trade-off text said the lower wave is not a swimming clearance.
 - `/beach/tn_001` at 390px showed ShoreTrust CURRENT, "favourable forecast", and the forecast timeline. `scrollWidth` did not overflow. `/beach/ka_003` rendered hour chips from Mon 00:00.
 
-Not run:
+Playwright, from `apps/web`, `npx playwright test e2e/journeys.spec.ts`: 15 passed in 1.9m.
 
-- Playwright
-- The six viewport widths
-- A second real browser session
-- Live Open-Meteo in the browser during this report
-- `npm run lint` as its own command (the build runs the Next lint step and it passed)
+Passed: six widths with no page errors and overflow within 8px; catalog map popup; Kudle and Marina compare; family chat then "Still Kudle"; refused Open-Meteo with no score; Accept once; Keep original; two browser contexts; socket reconnect; logout then history 401.
+
+Not run: a public URL. GitHub Actions for the e2e job runs on the push that contains this file.
 - Postgres roundtrip
 - A hosted URL
 

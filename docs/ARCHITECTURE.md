@@ -18,8 +18,8 @@ A threshold breach records one alert per signature. The itinerary gets `pending_
 
 ## Store
 
-`PERSISTENCE=auto` tries Postgres, then JSON files. `postgres` fails startup if migrate fails. Production ready-check fails closed on the file store. Tables live in `003_operations.sql`. Proposal columns are added by `004_itinerary_proposals.sql`. Cross-process alerts use `LISTEN/NOTIFY` on `shorecast_events`. The embedded loop delivers in process and does not publish.
+`PERSISTENCE=auto` tries Postgres, then JSON files. `postgres` fails startup if migrate fails. Production ready-check fails closed on the file store. Tables live in `003_operations.sql`. Proposal columns are added by `004_itinerary_proposals.sql`. `005_session_controls.sql` adds `sessions.revoked_at` and hashed `ws_tickets`. Cross-process alerts use `LISTEN/NOTIFY` on `shorecast_events`. The embedded loop delivers in process and does not publish.
 
 ## Web
 
-Chat uses SSE with `X-Session-Id` and `X-Session-Token`. Alerts use a WebSocket whose token is still a query parameter. Compare and the timeline read the same live report as the beach page.
+Chat uses SSE with `X-Session-Id` and `X-Session-Token`. The browser asks `POST /api/sessions/ws-ticket` for a 60-second single-use ticket and opens the socket with `?ticket=`. A query-string session token is rejected. Logout revokes or `DELETE /api/sessions` removes that session's rows. Compare and the timeline read the same live report as the beach page. Redis clients use RESP2 so Redis 5 does not need `HELLO`.

@@ -71,6 +71,14 @@ def test_access_log_redacts_session_tokens():
     message = record.getMessage()
     assert "super-secret" not in message
     assert "token=redacted" in message
+    ticket_record = logging.LogRecord(
+        "uvicorn.access", logging.INFO, __file__, 1,
+        "%s", ("GET /ws/alerts/abc?ticket=super-secret-ticket HTTP/1.1",), None,
+    )
+    assert RedactQueryTokens().filter(ticket_record) is True
+    ticket_message = ticket_record.getMessage()
+    assert "super-secret-ticket" not in ticket_message
+    assert "ticket=redacted" in ticket_message
 
 
 def test_rate_limit_closes_the_window():
@@ -102,6 +110,26 @@ async def test_open_meteo_does_not_invent_a_forecast(monkeypatch):
     assert data["_source"] == "unavailable"
     assert "_mock" not in data
     assert data["hourly"] == {}
+
+
+@pytest.mark.asyncio
+async def test_refused_upstream_does_not_reuse_a_cached_forecast():
+    open_meteo._MEM.clear()
+    open_meteo._LAST.clear()
+    open_meteo._remember("marine:14.520:74.310:1", {
+        "ok": True,
+        "hourly": {"time": ["t"] * 6, "wave_height": [0.4] * 6},
+    })
+    token = open_meteo.refuse_upstream.set(True)
+    try:
+        refused = await open_meteo.get_marine_data(14.52, 74.31, days=1)
+    finally:
+        open_meteo.refuse_upstream.reset(token)
+        open_meteo._MEM.clear()
+        open_meteo._LAST.clear()
+    assert refused["ok"] is False
+    assert refused["_source"] == "unavailable"
+    assert "score" not in refused
 
 
 def test_missing_uv_is_not_scored_as_calm_weather():

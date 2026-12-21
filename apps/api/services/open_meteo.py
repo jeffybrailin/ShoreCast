@@ -5,6 +5,7 @@ forecast can be reused for six hours and is marked stale. Older than that,
 the caller gets an explicit unavailable payload.
 """
 import asyncio
+import contextvars
 import logging
 import time
 from datetime import datetime, timezone
@@ -14,6 +15,7 @@ import httpx
 from cache.redis_client import cache_get, cache_set
 
 logger = logging.getLogger(__name__)
+refuse_upstream = contextvars.ContextVar("refuse_upstream", default=False)
 
 OPEN_METEO_MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
 OPEN_METEO_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
@@ -112,6 +114,8 @@ async def _get_json(url: str, params: dict) -> dict:
 
 
 async def _load(cache_key: str, url: str, params: dict, field: str, label: str) -> dict:
+    if refuse_upstream.get():
+        return _unavailable(f"{label} forecast unavailable")
     cached = _mem_get(cache_key)
     if cached is None:
         cached = await cache_get(cache_key)

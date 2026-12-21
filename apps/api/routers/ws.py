@@ -1,4 +1,4 @@
-"""WebSocket hub. A connection is accepted only for the session that holds the token."""
+"""WebSocket hub. A connection is accepted only with a single-use ticket."""
 import asyncio
 import json
 import logging
@@ -46,9 +46,10 @@ async def broadcast_alert(message: dict):
 
 @router.websocket("/ws/alerts/{session_id}")
 async def ws_alerts(websocket: WebSocket, session_id: str):
-    token = websocket.query_params.get("token", "")
+    # The long-lived session token must not authenticate this socket.
+    ticket = "" if websocket.query_params.get("token") else websocket.query_params.get("ticket", "")
     await websocket.accept()
-    if not await get_store().session_ok(session_id, token):
+    if not await get_store().consume_ws_ticket(session_id, ticket):
         await websocket.close(code=1008)
         return
     await manager.connect(session_id, websocket)

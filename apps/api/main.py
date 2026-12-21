@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from config import get_settings
 from db.connection import close_db, init_db
+from services import open_meteo
 from cache.redis_client import close_redis, init_redis
 from middleware.rate_limit import RateLimitMiddleware
 from persistence.store import init_store
@@ -19,14 +20,14 @@ from routers import ws as ws_router
 from agents.sentinel import sentinel_loop, stop_sentinel
 
 logger = logging.getLogger(__name__)
-_TOKEN_QUERY = re.compile(r"(token=)[^&\s\"']+")
+_TOKEN_QUERY = re.compile(r"((?:token|ticket)=)[^&\s\"']+")
 
 
 class RedactQueryTokens(logging.Filter):
     """Session tokens travel on the WebSocket query string. Keep them out of logs."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.msg, str) and "token=" in record.msg:
+        if isinstance(record.msg, str) and ("token=" in record.msg or "ticket=" in record.msg):
             record.msg = _TOKEN_QUERY.sub(r"\1redacted", record.msg)
         if isinstance(record.args, tuple):
             record.args = tuple(
@@ -99,6 +100,31 @@ async def lifespan(app: FastAPI):
     await close_redis()
 
 
+class UpstreamPolicy:
+    """Development-only switch. A test can refuse Open-Meteo without inventing a score."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        refused = False
+        for key, value in scope.get("headers") or []:
+            if key == b"x-shorecast-upstream" and value == b"refuse":
+                refused = True
+                break
+        token = None
+        if refused and get_settings().app_env != "production":
+            token = open_meteo.refuse_upstream.set(True)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            if token is not None:
+                open_meteo.refuse_upstream.reset(token)
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
@@ -108,12 +134,13 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     app.add_middleware(RateLimitMiddleware)
+    app.add_middleware(UpstreamPolicy)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.origin_list(),
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Session-Id", "X-Session-Token"],
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Session-Id", "X-Session-Token", "X-Shorecast-Upstream"],
     )
     app.include_router(sessions.router)
     app.include_router(chat.router)

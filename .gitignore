@@ -9,6 +9,8 @@ __pycache__/
 # Next.js build
 .next/
 apps/web/.next/
+apps/web/test-results/
+apps/web/playwright-report/
 out/
 build/
 dist/

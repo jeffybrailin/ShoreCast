@@ -177,8 +177,14 @@ def test_http_session_cannot_read_another_itinerary(calm):
         missing = client.get(f"/api/itinerary/{itinerary_id}")
         assert missing.status_code == 401
 
+        issued = client.post(
+            "/api/sessions/ws-ticket",
+            headers={"X-Session-Id": owner["session_id"], "X-Session-Token": owner["token"]},
+        )
+        assert issued.status_code == 200
+        ticket = issued.json()["ticket"]
         with client.websocket_connect(
-            f"/ws/alerts/{owner['session_id']}?token={owner['token']}"
+            f"/ws/alerts/{owner['session_id']}?ticket={ticket}"
         ) as socket:
             hello = socket.receive_json()
             assert hello["type"] == "connected"
@@ -186,9 +192,85 @@ def test_http_session_cannot_read_another_itinerary(calm):
 
         with pytest.raises(Exception):
             with client.websocket_connect(
-                f"/ws/alerts/{owner['session_id']}?token=this-token-is-long-enough-but-wrong"
+                f"/ws/alerts/{owner['session_id']}?ticket={ticket}"
             ) as socket:
                 socket.receive_json()
+
+        with pytest.raises(Exception):
+            with client.websocket_connect(
+                f"/ws/alerts/{owner['session_id']}?token={owner['token']}"
+            ) as socket:
+                socket.receive_json()
+
+        stranger_ticket = client.post(
+            "/api/sessions/ws-ticket",
+            headers={"X-Session-Id": stranger["session_id"], "X-Session-Token": stranger["token"]},
+        ).json()["ticket"]
+        with pytest.raises(Exception):
+            with client.websocket_connect(
+                f"/ws/alerts/{owner['session_id']}?ticket={stranger_ticket}"
+            ) as socket:
+                socket.receive_json()
+
+
+def _headers(session: dict) -> dict:
+    return {"X-Session-Id": session["session_id"], "X-Session-Token": session["token"]}
+
+
+def test_expired_revoked_and_deleted_sessions_stay_isolated():
+    from main import app
+
+    with TestClient(app) as client:
+        owner = client.post("/api/sessions").json()
+        other = client.post("/api/sessions").json()
+        created = client.post(
+            "/api/itinerary",
+            headers=_headers(owner),
+            json={"title": "Family Kudle", "destination": "Kudle Beach", "days": 2, "interests": ["family"]},
+        )
+        assert created.status_code == 200
+        plan_id = created.json()["id"]
+        original_days = created.json()["days"]
+
+        ticket = client.post("/api/sessions/ws-ticket", headers=_headers(owner)).json()["ticket"]
+        tickets = json.loads((ROOT / "ws_tickets.json").read_text(encoding="utf-8"))
+        from persistence.store import _hash_token
+        tickets[_hash_token(ticket)]["expires_at"] = "2000-01-01T00:00:00+00:00"
+        (ROOT / "ws_tickets.json").write_text(json.dumps(tickets), encoding="utf-8")
+        with pytest.raises(Exception):
+            with client.websocket_connect(f"/ws/alerts/{owner['session_id']}?ticket={ticket}") as socket:
+                socket.receive_json()
+
+        live_ticket = client.post("/api/sessions/ws-ticket", headers=_headers(owner)).json()["ticket"]
+        assert client.post("/api/sessions/logout", headers=_headers(owner)).status_code == 200
+        assert client.get(f"/api/itinerary/{plan_id}", headers=_headers(owner)).status_code == 401
+        with pytest.raises(Exception):
+            with client.websocket_connect(
+                f"/ws/alerts/{owner['session_id']}?ticket={live_ticket}"
+            ) as socket:
+                socket.receive_json()
+        plans = json.loads((ROOT / "itineraries.json").read_text(encoding="utf-8"))
+        assert plans[plan_id]["days"] == original_days
+        assert client.get("/api/sessions/history", headers=_headers(other)).status_code == 200
+
+        sessions = json.loads((ROOT / "sessions.json").read_text(encoding="utf-8"))
+        sessions[other["session_id"]]["last_active"] = "2000-01-01T00:00:00+00:00"
+        (ROOT / "sessions.json").write_text(json.dumps(sessions), encoding="utf-8")
+        assert client.get("/api/sessions/history", headers=_headers(other)).status_code == 401
+        assert client.post("/api/sessions/ws-ticket", headers=_headers(other)).status_code == 401
+
+        fresh = client.post("/api/sessions").json()
+        made = client.post(
+            "/api/itinerary",
+            headers=_headers(fresh),
+            json={"title": "Delete me", "destination": "Marina Beach", "days": 1, "interests": ["family"]},
+        ).json()
+        assert client.delete("/api/sessions", headers=_headers(other)).status_code == 401
+        assert client.delete("/api/sessions", headers=_headers(fresh)).status_code == 200
+        plans = json.loads((ROOT / "itineraries.json").read_text(encoding="utf-8"))
+        assert made["id"] not in plans
+        assert plan_id in plans
+        assert client.get("/api/sessions/history", headers=_headers(fresh)).status_code == 401
 
 
 def test_health_and_catalog_do_not_invent_scores():
@@ -215,7 +297,7 @@ async def test_postgres_roundtrip_when_available():
     except Exception:
         pytest.skip("Postgres is not running")
     await connection.close()
-    pool = await asyncpg.create_pool(get_settings().database_url, min_size=1, max_size=2)
+    pool = await asyncpg.create_pool(get_settings().database_url, min_size=1, max_size=4)
     store = PostgresStore(pool)
     session_id = None
     try:
@@ -240,16 +322,103 @@ async def test_postgres_roundtrip_when_available():
             "mutations": [],
             "last_hazard_sig": None,
         })
-        assert (await reopened.get_itinerary(saved["id"]))["destination"] == "Kudle Beach"
+        loaded = await reopened.get_itinerary(saved["id"])
+        assert loaded["destination"] == "Kudle Beach"
+        assert loaded["pending_proposal"] is None
+        assert loaded["versions"] == []
+        assert loaded["auto_apply"] is False
         assert await store.record_alert(session_id, "ka_003", "DANGER:20:3.2", "DANGER", "once", 20)
         assert await store.record_alert(session_id, "ka_003", "DANGER:20:3.2", "DANGER", "once", 20) is False
+
+        async def tag(name: str):
+            def mutate(current):
+                versions = list(current.get("versions") or [])
+                versions.append({"tag": name})
+                current["versions"] = versions
+                return current
+            await store.update_itinerary(saved["id"], mutate)
+
+        import asyncio
+        await asyncio.gather(tag("alpha"), tag("beta"))
+        both = await store.get_itinerary(saved["id"])
+        assert {item["tag"] for item in both["versions"]} == {"alpha", "beta"}
+        await pool.close()
+        pool = await asyncpg.create_pool(get_settings().database_url, min_size=1, max_size=2)
+        restarted = PostgresStore(pool)
+        assert (await restarted.get_itinerary(saved["id"]))["destination"] == "Kudle Beach"
+        await restarted.delete_session(session_id)
+        assert await restarted.get_itinerary(saved["id"]) is None
+        assert await restarted.session_ok(session_id, created["token"]) is False
+        session_id = None
     finally:
-        if session_id:
+        if session_id and pool is not None:
             async with pool.acquire() as conn:
                 await conn.execute("DELETE FROM alerts WHERE session_id = $1", session_id)
                 await conn.execute("DELETE FROM watches WHERE session_id = $1", session_id)
                 await conn.execute("DELETE FROM itineraries WHERE session_id = $1", session_id)
                 await conn.execute("DELETE FROM agent_runs WHERE session_id = $1", session_id)
                 await conn.execute("DELETE FROM messages WHERE session_id = $1", session_id)
+                await conn.execute("DELETE FROM ws_tickets WHERE session_id = $1", session_id)
                 await conn.execute("DELETE FROM sessions WHERE id = $1", session_id)
-        await pool.close()
+        if pool is not None:
+            await pool.close()
+
+
+@pytest.mark.asyncio
+async def test_family_proposal_keeps_or_applies_without_stacking():
+    from routers.itinerary import (
+        accept_itinerary_proposal,
+        create_itinerary_record,
+        propose_itinerary_revision,
+        reject_itinerary_proposal,
+    )
+
+    plan = await create_itinerary_record("session-family", "Family Kudle", "Kudle Beach", 2, ["family"])
+    original = json.loads(json.dumps(plan["days"]))
+    hazard = {"signature": "family-wave", "message": "Forecast threshold crossed", "max_severity": "HIGH"}
+    first = await propose_itinerary_revision(plan["id"], hazard)
+    second = await propose_itinerary_revision(plan["id"], hazard)
+    assert first["proposed"] is True
+    assert second.get("duplicate") is True
+    pending = await get_store().get_itinerary(plan["id"])
+    assert pending["days"] == original
+    assert pending["status"] == "proposal_pending"
+    assert (await reject_itinerary_proposal(plan["id"]))["rejected"] is True
+    kept = await get_store().get_itinerary(plan["id"])
+    assert kept["days"] == original
+    assert kept["pending_proposal"] is None
+    assert kept["status"] == "active"
+    assert kept["mutations"] == []
+
+    again = await propose_itinerary_revision(plan["id"], {
+        "signature": "family-wave-2",
+        "message": "Forecast threshold crossed",
+        "max_severity": "HIGH",
+    })
+    assert again["proposed"] is True
+    accepted = await accept_itinerary_proposal(plan["id"])
+    assert accepted["applied"] is True
+    revised = await get_store().get_itinerary(plan["id"])
+    assert revised["pending_proposal"] is None
+    assert len(revised["days"]) == len(original)
+    count = len(revised["mutations"])
+    assert count > 0
+    assert (await accept_itinerary_proposal(plan["id"]))["applied"] is False
+    assert len((await get_store().get_itinerary(plan["id"]))["mutations"]) == count
+
+
+@pytest.mark.asyncio
+async def test_redis_ping_when_available():
+    from config import get_settings
+
+    try:
+        from redis.asyncio import Redis
+    except Exception:
+        pytest.skip("Redis client is not installed")
+    client = Redis.from_url(get_settings().redis_url, socket_connect_timeout=3, protocol=2)
+    try:
+        assert await client.ping() is True
+    except Exception:
+        pytest.skip("Redis is not running")
+    finally:
+        await client.aclose()

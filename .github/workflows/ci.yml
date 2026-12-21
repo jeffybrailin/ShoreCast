@@ -58,3 +58,30 @@ jobs:
       - run: npm run build
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8000
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install API
+        working-directory: apps/api
+        run: pip install -r requirements-dev.txt
+      - name: Install web
+        working-directory: apps/web
+        run: npm ci
+      - name: Install Playwright
+        working-directory: apps/web
+        run: npx playwright install --with-deps chromium
+      - name: Browser journeys
+        working-directory: apps/web
+        env:
+          CI: "true"
+        run: npx playwright test

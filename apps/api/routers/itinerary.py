@@ -37,7 +37,7 @@ TEMPLATE_ACTIVITIES = {
     "surfing":     [{"time":"07:00","activity":"Early morning surf session","weather_dependency":True},{"time":"16:00","activity":"Sunset surf & bodyboard","weather_dependency":True}],
     "snorkeling":  [{"time":"09:00","activity":"Snorkeling expedition","weather_dependency":True,"tide_dependency":"low"},{"time":"14:00","activity":"Marine life identification","weather_dependency":True}],
     "heritage":    [{"time":"08:00","activity":"Temple/Fort heritage walk","weather_dependency":False},{"time":"11:00","activity":"Archaeological site visit","weather_dependency":False}],
-    "family":      [{"time":"08:30","activity":"Beach morning walk & breakfast","weather_dependency":False},{"time":"10:30","activity":"Beach games & sandcastle building","weather_dependency":False},{"time":"16:00","activity":"Sunset at beach with snacks","weather_dependency":False}],
+    "family":      [{"time":"08:30","activity":"Beach morning walk & breakfast","weather_dependency":True},{"time":"10:30","activity":"Beach games & sandcastle building","weather_dependency":True},{"time":"16:00","activity":"Sunset at beach with snacks","weather_dependency":True}],
     "pilgrimage":  [{"time":"06:00","activity":"Morning puja at seafront temple","weather_dependency":False},{"time":"10:00","activity":"Sacred bathing ghat ritual","weather_dependency":False}],
     "eco":         [{"time":"06:30","activity":"Turtle nesting site tour (guide required)","weather_dependency":False},{"time":"09:00","activity":"Mangrove boat safari","weather_dependency":True},{"time":"16:00","activity":"Marine conservation volunteer activity","weather_dependency":False}],
 }

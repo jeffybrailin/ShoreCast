@@ -16,7 +16,7 @@ No public URL was deployed in this session. Do not treat a local port as product
 
 Set `APP_ENV=production`, `PERSISTENCE=postgres`, `SENTINEL_EMBEDDED=false`, a unique `JWT_SECRET`, and `ALLOWED_ORIGINS` to the real site origin. `/api/ready` returns 503 until Postgres is up and the JWT is not `shorecast_dev_secret`.
 
-The API applies `003_operations.sql` and `004_itinerary_proposals.sql` on startup. PostGIS is not required for that schema. Do not apply `002_advanced_schema.sql`.
+The API applies `003_operations.sql`, `004_itinerary_proposals.sql`, and `005_session_controls.sql` on startup. PostGIS is not required for that schema. Do not apply `002_advanced_schema.sql`. Redis clients speak RESP2 (`protocol=2`) so Redis 5 answers without `HELLO`.
 
 Run `uvicorn main:app --host 0.0.0.0 --port 8000` and, as a second process, `python -m workers.sentinel`. The default period is 600 seconds, with backoff after an error.
 
@@ -24,7 +24,11 @@ Build the web app with `NEXT_PUBLIC_API_URL` set to the public API origin.
 
 ## Host notes
 
-The web app can sit on Vercel. The API needs a host that stays up for SSE and WebSockets and can run the worker. A free web dyno that sleeps will miss watches and drop sockets. Confirm the current free-tier rules before creating anything. Do not turn on billing from this repo.
+Checked 2026-12-21. GitHub CLI is logged in as `jeffybrailin` with `repo` and `workflow`. Vercel CLI is logged in as `jeffybrailin`. Fly CLI is not installed. Nothing was deployed. Billing was not turned on.
+
+The web app can sit on Vercel Hobby. That does not host this FastAPI process, the sentinel worker, Postgres, or Redis. A free web dyno that sleeps will miss watches and drop SSE and WebSockets. Publishing the frontend while `NEXT_PUBLIC_API_URL` is localhost would ship a broken origin. Do not create a paid project from this repo.
+
+Exact blocker: there is no already-authorized free host that stays awake for all five processes. Local portable Postgres and Redis under the user AppData directory are for tests only and are not public.
 
 `docker-compose.yml` is a local Postgres, Redis, API, and worker stack. The compose JWT is the development default because `APP_ENV` there is development. The API image sets production and will fail `/api/ready` until `JWT_SECRET` is overridden.
 

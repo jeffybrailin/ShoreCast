@@ -15,20 +15,27 @@ export default function ShorecastMap({ beaches }: ShorecastMapProps) {
   const mapInstanceRef = useRef<unknown>(null);
   const { setSelectedBeach } = useShorecastStore();
 
-  const initMap = useCallback(async () => {
+  const initMap = useCallback(async (stillAlive: () => boolean) => {
     if (!mapRef.current || mapInstanceRef.current) return;
+    const container = mapRef.current;
 
     const maplibregl = (await import("maplibre-gl")).default;
+    if (!stillAlive() || !container.isConnected || mapInstanceRef.current) return;
 
     const map = new maplibregl.Map({
-      container: mapRef.current,
+      container,
       style: "https://demotiles.maplibre.org/style.json",
       center: DEFAULT_CENTER,
       zoom: DEFAULT_ZOOM,
       attributionControl: false,
     });
 
+    if (!stillAlive()) {
+      map.remove();
+      return;
+    }
     mapInstanceRef.current = map;
+    (window as unknown as { __shorecastMap?: unknown }).__shorecastMap = map;
 
     map.on("load", () => {
       const geojson: GeoJSON.FeatureCollection = {
@@ -110,7 +117,7 @@ export default function ShorecastMap({ beaches }: ShorecastMapProps) {
                 <span style="background:${props.color};color:#000;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;">${props.label}</span>
                 <span style="font-size:20px;font-weight:700;color:${props.color};">${props.score}/100</span>
               </div>
-              <p style="font-size:10px;color:#666;margin-top:6px;">Loading live data...</p>
+              <p style="font-size:10px;color:#aaa;margin-top:6px;">Catalog guide, not today's forecast.</p>
             </div>`
           )
           .addTo(map);
@@ -133,8 +140,10 @@ export default function ShorecastMap({ beaches }: ShorecastMapProps) {
   }, [beaches, setSelectedBeach]);
 
   useEffect(() => {
-    initMap();
+    let alive = true;
+    void initMap(() => alive);
     return () => {
+      alive = false;
       if (mapInstanceRef.current) {
         (mapInstanceRef.current as { remove: () => void }).remove();
         mapInstanceRef.current = null;

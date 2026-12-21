@@ -6,36 +6,32 @@ Repo: `C:\Users\Jeffy\OneDrive\Desktop\Shorecast`
 
 Branch: `main`
 
-Start SHA: `1eeafe7bf4844e7a1527ef6a4ee89853da2c3e81`
-
-Clock-hour commit `da45a54` is on `main`. GitHub Actions run 50771369434 succeeded for it. Trust commit `9d9bd57` passed in run 50768332327. Read `git log -1` after any later docs commit. Do not treat `1eeafe7` as the tip.
+Start SHA: `272877f`
 
 ## What changed
 
-Missing UV and sea level are no longer scored as zero. The present reading is the India clock hour, not the first hour of the series. `services/clock.py` falls back to UTC+05:30 when `Asia/Kolkata` is missing, and `tzdata` is in `requirements.txt`. Live reports carry `quality` and `hours`. `GET /api/compare` scores up to four catalog beaches. The Warden proposes an itinerary change and waits for accept. Follow-up "that beach" and "the visit" keep the focused beach. An empty hotel search says no name was invented. The saved plan is not rewritten when the user says to move the visit.
+Postgres 16 and Redis 5 run outside the repo. Migration 004 and 005 were applied. The roundtrip test and a process restart passed. Redis uses RESP2. WebSocket auth is a 60-second single-use ticket. Logout deletes the caller's rows. The catalog map popup, Accept, and Keep original were clicked in Playwright. Family outdoor activities can receive a forecast proposal. A development header can refuse Open-Meteo without inventing a score. CI has an e2e job.
 
 ## What is working
 
-`pytest`: 21 passed, 1 skipped. The skip is the Postgres roundtrip. `npm run build` succeeded earlier, 141 pages. Browser on `http://localhost:3001/chat`: Marina tomorrow morning, then Kudle plan, hotels, and move-to-tomorrow. Use `localhost`, not `127.0.0.1`, because CORS allows `http://localhost:3001`.
+`pytest`: 26 passed, 0 skipped. `npx tsc --noEmit` exited 0. `npm run build` generated 141 pages. Playwright 15 passed, including widths 360, 390, 430, 768, 1024, and 1440.
 
-API is uvicorn on 127.0.0.1:8000. Next dev is on port 3001 without turbopack. Postgres and Redis are down, so the store is the file directory.
+Local API for browser tests must stay `PERSISTENCE=file` or the Playwright seed cannot see the JSON store. Do not point that process at Postgres while those tests run.
 
-## What is incomplete
+## What is blocked
 
-Itinerary Accept was not clicked. Migration 004 was not applied to Postgres. Playwright and the six viewport widths were not run. No public deploy. The WebSocket token is still a query parameter. There is no session-delete route. Scenarios 2, 9, and 10 were not run in the browser.
+No public URL. Vercel is logged in and can host the Next app only. Fly is not installed. Do not turn on billing. Do not deploy a frontend aimed at localhost. IMD bulletin JSON needs an API key and a JWT. INCOIS holdings are not a beach-alert feed. `official_advisories` stays empty. That is not an all-clear.
 
 ## Left untracked on purpose
 
 `apps/api/ml/`, `apps/api/db/migrations/002_advanced_schema.sql`, `apps/web/components/emergency/`, `run-frontend.bat`, `run-frontend.ps1`.
 
+Do not commit `apps/api/data/`, `.env`, the AppData Postgres or Redis binaries, or Playwright browsers.
+
 ## Next command
 
-From `apps/api`, after this fix is committed:
-
-`.\venv\Scripts\python.exe -m pytest -q --tb=line`
-
-Then push `main` and read the new Actions run. Do not regenerate `apps/web/package-lock.json`.
+Push with the GitHub credential helper, then read the new Actions run. The e2e job installs Chromium. Do not regenerate `apps/web/package-lock.json` with npm 11. CI uses npm 10.8.2 and Node 20.
 
 ## Files to read first
 
-`docs/PROJECT_STATUS.md`, `apps/api/services/clock.py`, `apps/api/services/windows.py`, `apps/api/agents/crew.py`.
+`docs/PROJECT_STATUS.md`, `apps/api/persistence/store.py`, `apps/api/routers/ws.py`, `apps/web/e2e/journeys.spec.ts`.

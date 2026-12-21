@@ -39,6 +39,27 @@ def _tokens_match(stored: str, token: str) -> bool:
     return hmac.compare_digest(stored, _hash_token(token))
 
 
+SESSION_IDLE = timedelta(days=14)
+TICKET_TTL = timedelta(seconds=60)
+
+
+def _parse_time(value) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _idle(last_active) -> bool:
+    stamp = _parse_time(last_active)
+    return bool(stamp and _now() - stamp > SESSION_IDLE)
+
+
 def data_dir() -> str:
     from config import get_settings
     configured = get_settings().shorecast_data_dir
@@ -119,7 +140,9 @@ class FileStore:
     async def session_ok(self, session_id: str, token: str) -> bool:
         data = self._read("sessions.json")
         row = data.get(session_id)
-        if not row or not _tokens_match(row.get("token_hash", ""), token):
+        if not row or row.get("revoked_at") or _idle(row.get("last_active")):
+            return False
+        if not _tokens_match(row.get("token_hash", ""), token):
             return False
         with self._lock:
             data = self._read("sessions.json")
@@ -127,6 +150,76 @@ class FileStore:
                 data[session_id]["last_active"] = _iso()
                 self._write("sessions.json", data)
         return True
+
+    async def issue_ws_ticket(self, session_id: str, token: str) -> str | None:
+        if not await self.session_ok(session_id, token):
+            return None
+        ticket = secrets.token_urlsafe(24)
+        with self._lock:
+            data = self._read("ws_tickets.json")
+            data[_hash_token(ticket)] = {
+                "session_id": session_id,
+                "expires_at": (_now() + TICKET_TTL).isoformat(),
+                "used": False,
+            }
+            self._write("ws_tickets.json", data)
+        return ticket
+
+    async def consume_ws_ticket(self, session_id: str, ticket: str) -> bool:
+        digest = _hash_token(ticket or "")
+        with self._lock:
+            sessions = self._read("sessions.json")
+            session = sessions.get(session_id)
+            if not session or session.get("revoked_at") or _idle(session.get("last_active")):
+                return False
+            data = self._read("ws_tickets.json")
+            row = data.get(digest)
+            if not row or row.get("used") or row.get("session_id") != session_id:
+                return False
+            expires = _parse_time(row.get("expires_at"))
+            if not expires or expires <= _now():
+                return False
+            row["used"] = True
+            data[digest] = row
+            self._write("ws_tickets.json", data)
+        return True
+
+    async def revoke_session(self, session_id: str) -> None:
+        with self._lock:
+            data = self._read("sessions.json")
+            if session_id in data:
+                data[session_id]["revoked_at"] = _iso()
+                self._write("sessions.json", data)
+
+    async def delete_session(self, session_id: str) -> None:
+        with self._lock:
+            sessions = self._read("sessions.json")
+            sessions.pop(session_id, None)
+            self._write("sessions.json", sessions)
+            memory = self._read("session_memory.json")
+            memory.pop(session_id, None)
+            self._write("session_memory.json", memory)
+            watches = self._read("watches.json")
+            watches["watches"] = [
+                item for item in watches.get("watches", []) if item.get("session_id") != session_id
+            ]
+            self._write("watches.json", watches)
+            alerts = self._read("alerts.json")
+            alerts["alerts"] = [
+                item for item in alerts.get("alerts", []) if item.get("session_id") != session_id
+            ]
+            self._write("alerts.json", alerts)
+            runs = self._read("agent_runs.json")
+            runs.pop(session_id, None)
+            self._write("agent_runs.json", runs)
+            plans = self._read("itineraries.json")
+            self._write("itineraries.json", {
+                key: value for key, value in plans.items() if value.get("session_id") != session_id
+            })
+            tickets = self._read("ws_tickets.json")
+            self._write("ws_tickets.json", {
+                key: value for key, value in tickets.items() if value.get("session_id") != session_id
+            })
 
     async def remember(self, session_id: str, role: str, content: str, meta: dict | None = None):
         with self._lock:
@@ -286,7 +379,7 @@ class PostgresStore:
     async def migrate(self):
         folder = os.path.join(os.path.dirname(__file__), "..", "db", "migrations")
         async with self.pool.acquire() as conn:
-            for name in ("003_operations.sql", "004_itinerary_proposals.sql"):
+            for name in ("003_operations.sql", "004_itinerary_proposals.sql", "005_session_controls.sql"):
                 with open(os.path.join(folder, name), encoding="utf-8") as handle:
                     sql = handle.read()
                 for statement in _split_sql(sql):
@@ -305,11 +398,56 @@ class PostgresStore:
 
     async def session_ok(self, session_id: str, token: str) -> bool:
         async with self.pool.acquire() as conn:
-            row = await conn.fetchrow("SELECT token_hash FROM sessions WHERE id = $1", session_id)
-            if not row or not _tokens_match(row["token_hash"], token):
+            row = await conn.fetchrow(
+                "SELECT token_hash, last_active, revoked_at FROM sessions WHERE id = $1",
+                session_id,
+            )
+            if not row or row["revoked_at"] is not None or _idle(row["last_active"]):
+                return False
+            if not _tokens_match(row["token_hash"], token):
                 return False
             await conn.execute("UPDATE sessions SET last_active = NOW() WHERE id = $1", session_id)
         return True
+
+    async def issue_ws_ticket(self, session_id: str, token: str) -> str | None:
+        if not await self.session_ok(session_id, token):
+            return None
+        ticket = secrets.token_urlsafe(24)
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                "INSERT INTO ws_tickets (ticket_hash, session_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '60 seconds')",
+                _hash_token(ticket), session_id,
+            )
+        return ticket
+
+    async def consume_ws_ticket(self, session_id: str, ticket: str) -> bool:
+        async with self.pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """UPDATE ws_tickets SET used_at = NOW()
+                   WHERE ticket_hash = $1 AND session_id = $2 AND used_at IS NULL AND expires_at > NOW()
+                     AND EXISTS (
+                       SELECT 1 FROM sessions
+                       WHERE id = $2 AND revoked_at IS NULL
+                         AND last_active > NOW() - INTERVAL '14 days'
+                     )
+                   RETURNING ticket_hash""",
+                _hash_token(ticket or ""), session_id,
+            )
+        return row is not None
+
+    async def revoke_session(self, session_id: str) -> None:
+        async with self.pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE sessions SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL",
+                session_id,
+            )
+
+    async def delete_session(self, session_id: str) -> None:
+        async with self.pool.acquire() as conn:
+            async with conn.transaction():
+                for table in ("alerts", "watches", "agent_runs", "messages", "itineraries", "ws_tickets"):
+                    await conn.execute(f"DELETE FROM {table} WHERE session_id = $1", session_id)
+                await conn.execute("DELETE FROM sessions WHERE id = $1", session_id)
 
     async def remember(self, session_id: str, role: str, content: str, meta: dict | None = None):
         async with self.pool.acquire() as conn:

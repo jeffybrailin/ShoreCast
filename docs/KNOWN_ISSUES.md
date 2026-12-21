@@ -2,17 +2,17 @@
 
 ## P0
 
-None left in the paths covered by pytest on 2026-12-21 (21 passed, 1 skipped).
+None left in the paths covered by pytest on 2026-12-21 (26 passed, 0 skipped).
 
 Fixed: a missing UV index or model sea level was passed into the score as 0. Those readings are omitted, and a would-be SAFE result becomes PARTIAL. The live "now" hour is the India clock hour, not midnight. Windows can answer without a system zone database. An empty hotel search says OpenStreetMap named nothing.
 
 ## P1
 
-- WebSocket tokens are still on the query string. Access logs redact `token=`, and a bad token closes with 1008, but the URL can still leak.
-- Migration `004_itinerary_proposals.sql` is applied by `PostgresStore.migrate` and was not executed here. Postgres was down, so `test_postgres_roundtrip_when_available` skipped.
-- `worker_heartbeat.last_success` was observed once on the embedded file-mode worker. It is process memory and does not survive a restart by itself.
-- `/compare` and the Marina timeline were opened in the browser. The itinerary Accept button and the Catalog map popup were not clicked.
-- There is no INCOIS or IMD machine feed. Empty advisories do not mean the water is clear. The report links to https://incois.gov.in/ and https://mausam.imd.gov.in/.
+- WebSocket auth is a 60-second single-use ticket. A long-lived `?token=` is rejected. Access logs redact `token=` and `ticket=`.
+- Migration 004 and 005 were applied on the local portable Postgres. That cluster is outside the repo. There is still no hosted database.
+- `worker_heartbeat.last_success` is process memory and does not survive a restart by itself.
+- Playwright passed the catalog popup, Accept, Keep original, compare, chat memory, refused forecast, two-browser isolation, reconnect, and logout.
+- There is no INCOIS or IMD machine feed. IMD documents JSON bulletins that require an API key and a JWT. INCOIS data holdings are file downloads, not a beach-alert API. Empty advisories do not mean the water is clear. The report links to https://incois.gov.in/ and https://mausam.imd.gov.in/.
 - One socket per session. A second tab replaces the first.
 - Rate limiting is in-memory and per process.
 - The file-mode worker refuses to start. That is intentional. Local uvicorn still embeds the watch when `SENTINEL_EMBEDDED` is true.
@@ -27,7 +27,6 @@ Fixed: a missing UV index or model sea level was passed into the score as 0. Tho
 - The dashboard opens on a full-screen catalog hero. The useful forecast is on the beach page.
 - Nearby cards on the beach page are catalog copy, not a fresh Overpass search.
 - Overpass often returns no named place within the 8 second timeout.
-- There is no button to delete a session.
 - Undo after accept is stored in `versions` and is not a separate button.
 - GitHub Actions still pins Node 20. The last green run warned that those actions move to Node 24.
 

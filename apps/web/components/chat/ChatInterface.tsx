@@ -263,9 +263,9 @@ export default function ChatInterface() {
         </div>
       )}
 
-      <div className="px-4 pb-4 pt-2 shrink-0" style={{ borderTop: "1px solid var(--c-border)", background: "var(--c-card)" }}>
-        <div className="flex gap-2 items-center">
-          <button onClick={listening ? stopVoice : startVoice}
+      <div className="pl-4 pr-4 pb-4 pt-2 shrink-0 md:pr-24" style={{ borderTop: "1px solid var(--c-border)", background: "var(--c-card)" }}>
+        <div className="flex gap-2 items-center pr-16 md:pr-0">
+          <button type="button" onClick={listening ? stopVoice : startVoice} aria-label={listening ? "Stop voice" : "Voice input"}
             className="w-10 h-10 flex items-center justify-center rounded-xl shrink-0 transition-all"
             style={listening
               ? { background: "#DC2626", color: "white" }
@@ -282,7 +282,7 @@ export default function ChatInterface() {
               className="w-full pl-9 pr-4 py-2.5 rounded-2xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-400 transition-all"
               style={{ background: "var(--c-input)", border: "1px solid var(--c-border)", color: "var(--c-text)" }} />
           </div>
-          <button onClick={() => sendMessage()} disabled={!input.trim() || loading}
+          <button type="button" onClick={() => sendMessage()} disabled={!input.trim() || loading} aria-label="Send"
             className="w-10 h-10 flex items-center justify-center rounded-xl shrink-0 transition-all active:scale-95"
             style={input.trim() && !loading
               ? { background: "#FBBF24", color: "#0F172A" }

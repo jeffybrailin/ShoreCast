@@ -9,6 +9,18 @@ export function forgetSession() {
   localStorage.removeItem("shorecast_session_token");
 }
 
+export async function endSession(): Promise<void> {
+  const sessionId = localStorage.getItem("shorecast_session") || "";
+  const token = localStorage.getItem("shorecast_session_token") || "";
+  if (sessionId && token) {
+    await fetch(`${API_BASE}/api/sessions`, {
+      method: "DELETE",
+      headers: sessionHeaders(sessionId, token),
+    }).catch(() => undefined);
+  }
+  forgetSession();
+}
+
 export async function ensureSession(): Promise<{ sessionId: string; token: string }> {
   const existingId = localStorage.getItem("shorecast_session") || "";
   const existingToken = localStorage.getItem("shorecast_session_token") || "";

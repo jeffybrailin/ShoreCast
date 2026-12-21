@@ -5,6 +5,7 @@ import BottomNav from "@/components/layout/BottomNav";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import ShorecatLogo from "@/components/ui/ShorecatLogo";
 import AlertBanner from "@/components/dashboard/AlertBanner";
+import MapWrapper from "@/components/map/MapWrapper";
 import Link from "next/link";
 import {
   Bot, Compass, Map, ShieldAlert, Search,
@@ -263,6 +264,18 @@ export default function DashboardPage() {
       {/* ── EXPLORE SECTION ─────────────────────────── */}
       <div id="explore-section" className="max-w-[1600px] mx-auto w-full px-4 md:px-10 mt-10 md:mt-16 flex flex-col gap-10">
         <AlertBanner />
+
+        <section className="rounded-[1.5rem] overflow-hidden" style={{ border: "1px solid var(--c-border)", background: "var(--c-card-solid)" }}>
+          <div className="px-4 py-3">
+            <h2 className="text-sm font-black" style={{ color: "var(--c-text)" }}>Catalog map</h2>
+            <p className="text-[11px]" style={{ color: "var(--c-muted)" }}>
+              A pin number is an editorial catalog guide. It is not today&apos;s forecast.
+            </p>
+          </div>
+          <div className="h-64 md:h-80">
+            <MapWrapper beaches={ALL_BEACHES} />
+          </div>
+        </section>
 
         {/* Mobile Search */}
         <div className="md:hidden flex items-center gap-3 px-1 py-3 rounded-[1.5rem] shadow-sm"

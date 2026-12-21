@@ -2,9 +2,9 @@
 
 Last verification: 2026-12-21
 
-Current commit at the start of this session: `1eeafe7bf4844e7a1527ef6a4ee89853da2c3e81`
+Checkpoint this session started from: `272877f`. Read `git log -1` after the docs commit.
 
-Active milestone: Phase 5 validation and the ShoreTrust / ShoreCompare / ShoreTimeline / ShoreShift slice. Live hosting is not started.
+Active milestone: database, session security, and Playwright are verified locally. Live hosting and official bulletins stay blocked.
 
 ## Weighting
 
@@ -26,28 +26,28 @@ Each work package has one weight. P0 = 5, P1 = 3, P2 = 2, P3 = 1. The denominato
 | WP-12 | GitHub Actions API tests and web build | P0 | 5 | VERIFIED |
 | WP-13 | ShoreCompare page | P1 | 3 | VERIFIED |
 | WP-14 | Hourly ShoreTimeline on the beach page | P1 | 3 | VERIFIED |
-| WP-15 | Catalog map labels no longer say SAFE | P1 | 3 | IMPLEMENTED_UNVERIFIED |
-| WP-16 | Itinerary accept and reject controls | P1 | 3 | IMPLEMENTED_UNVERIFIED |
-| WP-17 | Migration 004 applied on a live Postgres | P1 | 3 | IMPLEMENTED_UNVERIFIED |
+| WP-15 | Catalog map labels no longer say SAFE | P1 | 3 | VERIFIED |
+| WP-16 | Itinerary accept and reject controls | P1 | 3 | VERIFIED |
+| WP-17 | Migration 004 applied on a live Postgres | P1 | 3 | VERIFIED |
 | WP-18 | Running worker heartbeat after a real pass | P1 | 3 | VERIFIED |
-| WP-19 | Playwright journeys and the six viewport widths | P1 | 3 | NOT_STARTED |
-| WP-20 | WebSocket auth without a query-string token | P1 | 3 | NOT_STARTED |
-| WP-21 | Session revoke and stored-data deletion | P2 | 2 | NOT_STARTED |
+| WP-19 | Playwright journeys and the six viewport widths | P1 | 3 | VERIFIED |
+| WP-20 | WebSocket auth without a query-string token | P1 | 3 | VERIFIED |
+| WP-21 | Session revoke and stored-data deletion | P2 | 2 | VERIFIED |
 | WP-22 | Hosted frontend and API URLs checked in a browser | P1 | 3 | BLOCKED |
 | WP-23 | INCOIS or IMD machine-readable swim bulletin | P1 | 3 | BLOCKED |
 | WP-24 | Research models (ShorePredict and the rest) | P3 | 1 | NOT_STARTED |
 
-Completed (VERIFIED): 15. Partial: 3. Remaining not started: 4. Blocked: 2. Failed: 0.
+Completed (VERIFIED): 21. Partial: 0. Remaining not started: 1 (WP-24). Blocked: 2 (WP-22, WP-23). Failed: 0.
 
-Unweighted completion: 15 / 24 = 62.5%.
+Unweighted completion: 21 / 24 = 87.5%.
 
-Weighted score: verified packages sum to 59, and the three partial packages sum to 9 so they add 4.5. Total 63.5. Denominator 83 (seven P0 at 5, fifteen P1 at 3, one P2 at 2, one P3 at 1). Weighted progress: 63.5 / 83 = 76.5%.
+Weighted score: verified packages sum to 76. Denominator 83. Weighted progress: 76 / 83 = 91.6%. WP-22 and WP-23 stay at 0 until a public URL and a permitted bulletin exist.
 
 WP-12 passed on `9d9bd57` in run 50768332327 and on the clock-hour commit `da45a54` in run 50771369434. Both api and web jobs succeeded. Node 20 actions printed a deprecation annotation. That annotation is not a failure.
 
 ## Production readiness
 
-Local file mode runs without Docker. A production process returns 503 from `/api/ready` when the store is not Postgres or `JWT_SECRET` is `shorecast_dev_secret`. No public deployment URL was verified in this session.
+Local file mode runs without Docker. A production process returns 503 from `/api/ready` when the store is not Postgres or `JWT_SECRET` is `shorecast_dev_secret`. No public deployment URL exists. Portable Postgres 16 and Redis 5 are running outside the repo for tests. They are not a hosted deploy.
 
 ## Critical defects
 
@@ -55,18 +55,17 @@ None open in the verified paths. The old defect "missing UV is passed in as 0 an
 
 ## High-priority defects still open
 
-- The WebSocket still authenticates with `?token=`.
-- There is no session-delete control.
-- Migration 004 has not been applied to a running Postgres here.
 - The dashboard home is still a full-screen catalog hero. Live conditions are on the beach page.
+- There is no permitted INCOIS or IMD bulletin feed, so official advisories stay empty. That empty list is not an all-clear.
+- No free always-on host is authorized for the API, worker, Postgres, and Redis together. A sleeping dyno would drop SSE and WebSockets. Billing was not turned on.
 
 ## Next task
 
-Deploy only after a Postgres host and a WebSocket-capable API host are chosen, then run the Playwright journeys. Do not start ShorePredict before that.
+Next milestone is WP-22: a free always-on API host that keeps SSE, WebSockets, Postgres, and the sentinel worker up, with an existing login and no new billing. Do not start WP-24. Do not publish a frontend whose API URL is localhost.
 
 ## Package notes
 
-Acceptance for VERIFIED rows includes pytest on 2026-12-21: 21 passed, 1 skipped (`test_postgres_roundtrip_when_available`, Postgres was down). `npm run build` completed earlier in this session, including `/compare`. The live chat on localhost:3001 then answered Marina Beach for tomorrow morning at the India clock hour, and a Kudle follow-up kept that beach.
+Acceptance for the new VERIFIED rows, 2026-12-21: pytest 26 passed, 0 skipped. `npm run build` compiled, lint-checked, and generated 141 pages. Playwright `e2e/journeys.spec.ts` 15 passed (viewports 360, 390, 430, 768, 1024, 1440). GitHub Actions for this push is recorded in the session handoff after the run finishes.
 
 | ID | Acceptance | Files | Depends on | Evidence | Remaining | Effort left |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -84,13 +83,13 @@ Acceptance for VERIFIED rows includes pytest on 2026-12-21: 21 passed, 1 skipped
 | WP-12 | `pytest` and `npm run build` on push | `.github/workflows/ci.yml` | GitHub | run 50771369434 on `da45a54` | none for this pipeline | pipeline exists |
 | WP-13 | Page loads, search adds a beach, table or cards render | `apps/web/app/compare/page.tsx` | API | production build listed `/compare` | browser pass | small |
 | WP-14 | Hour chips use `report.hours` and do not call the API again | `components/beach/ShoreTimeline.tsx` | `/api/live` | build typecheck | browser pass | small |
-| WP-15 | `getSuitabilityLabel` returns `Catalog N` | `apps/web/lib/mapConfig.ts` | editorial score | build | map popup not opened | small |
-| WP-16 | Accept and Keep original call the proposal routes | `apps/web/app/itinerary/page.tsx` | session headers | build | click-through | small |
-| WP-17 | `004_itinerary_proposals.sql` alters `itineraries` | `persistence/store.py` | Postgres | SQL reviewed; migrate() runs it after 003 | roundtrip skipped | needs Postgres |
-| WP-18 | `/api/ready` includes `worker_heartbeat` | `agents/sentinel.py`, `routers/beaches.py` | a running loop | field is on the handler; health test does not assert it | start the API and read `/api/ready` | small |
-| WP-19 | Ten scenarios recorded PASS or FAIL | none yet | stable servers | not run as Playwright | write the suite | several days |
-| WP-20 | Close 1008 still works without logging the token | `routers/ws.py`, `main.py` | session row | redaction test still passes | design a short-lived ticket | medium |
-| WP-21 | User can revoke the token and delete rows | `persistence/store.py` | WP-04 | not built | add the route | medium |
-| WP-22 | Health, chat, and a socket succeed on the public URL | `docs/DEPLOYMENT.md` | accounts | no URL | pick hosts that allow WebSockets and a worker | blocked |
-| WP-23 | A named bulletin can override the forecast label | `services/incois.py` | a permitted feed | feed returns `[]` | keep the public links | blocked |
+| WP-15 | Popup says catalog guide, not today's forecast | `components/map/ShorecastMap.tsx` | catalog pins | Playwright map test at 390px | demo tiles remain | done |
+| WP-16 | Accept reschedules once; Keep original preserves days | `app/itinerary/page.tsx` | family template | Playwright accept and keep tests | none | done |
+| WP-17 | 004 columns survive a Postgres restart and concurrent updates | `004_itinerary_proposals.sql`, `store.py` | portable Postgres | `test_postgres_roundtrip_when_available` passed; process restart kept the schema | hosted Postgres | done locally |
+| WP-18 | `/api/ready` includes `worker_heartbeat` | `agents/sentinel.py`, `routers/beaches.py` | a running loop | earlier file-mode heartbeat | none | done |
+| WP-19 | Critical journeys at six widths, in CI | `apps/web/e2e/journeys.spec.ts`, `ci.yml` | file-mode API | 15 passed locally | GitHub e2e job on this push | done locally |
+| WP-20 | Socket uses a 60s single-use ticket; `?token=` closes 1008 | `routers/ws.py`, `hooks/useWebSocket.ts` | session | pytest replay and stranger ticket; Playwright reconnect | none | done |
+| WP-21 | Logout deletes owned rows; other sessions stay | `005_session_controls.sql`, `routers/sessions.py` | WP-04 | pytest isolation plus Playwright logout 401 | none | done |
+| WP-22 | Health, chat, and a socket succeed on the public URL | `docs/DEPLOYMENT.md` | a free always-on host | no URL; Vercel account exists; no Fly CLI; billing left off | host that stays up for SSE and WSS | blocked |
+| WP-23 | A named bulletin can override the forecast label | `services/incois.py` | a permitted feed | IMD JSON needs a key and JWT; INCOIS holdings are not a beach-alert API; feed stays `[]` | key plus one verified response | blocked |
 | WP-24 | A written backlog, no accuracy claim | `docs/DEVELOPMENT_ROADMAP.md` | a reliable core | this document | do not implement | later |

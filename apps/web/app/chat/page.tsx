@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Waves, ArrowLeft, Activity } from "lucide-react";
 import ChatInterface from "@/components/chat/ChatInterface";
+import LogoutButton from "@/components/session/LogoutButton";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import BottomNav from "@/components/layout/BottomNav";
 
@@ -37,6 +38,7 @@ export default function ChatPage() {
             style={{ background: "var(--c-hover)", color: "var(--c-muted)" }}>
             <Activity className="w-3.5 h-3.5" /> Dashboard
           </Link>
+          <LogoutButton />
           <ThemeToggle />
         </div>
       </header>

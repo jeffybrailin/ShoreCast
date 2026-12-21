@@ -14,6 +14,8 @@ const TABS = [
 export default function BottomNav() {
   const path = usePathname();
   return (
+    <>
+    <div className="md:hidden h-16 shrink-0" aria-hidden="true" />
     <nav
       className="md:hidden fixed bottom-0 left-0 right-0 z-40 safe-area-pb glass"
       style={{ borderTop: "1px solid var(--c-border)" }}
@@ -41,5 +43,6 @@ export default function BottomNav() {
         })}
       </div>
     </nav>
+    </>
   );
 }

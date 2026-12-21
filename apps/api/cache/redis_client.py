@@ -13,7 +13,7 @@ async def init_redis():
     settings = get_settings()
     client = None
     try:
-        client = aioredis.from_url(settings.redis_url, decode_responses=True)
+        client = aioredis.from_url(settings.redis_url, decode_responses=True, protocol=2)
         await client.ping()
         _redis = client
         logger.info("Redis connected")

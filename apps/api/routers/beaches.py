@@ -169,6 +169,7 @@ async def health_check():
 @router.get("/ready")
 async def ready_check():
     from cache.redis_client import get_redis
+    from cache.sentinel_heartbeat import external_worker_status
     from config import get_settings
     from db.connection import get_pool
     from persistence.store import get_store
@@ -187,7 +188,8 @@ async def ready_check():
         "database": get_pool() is not None,
         "redis": get_redis() is not None,
         "worker": "embedded" if settings.sentinel_embedded else "external",
-        "worker_heartbeat": worker_status(),
+        "worker_heartbeat": (worker_status() if settings.sentinel_embedded else
+                             await external_worker_status(settings.sentinel_interval_seconds)),
         "reasons": reasons,
     }
     if reasons and settings.app_env == "production":

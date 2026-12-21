@@ -1,19 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useCallback } from "react";
-import { useShorecastStore } from "@/lib/store";
 import { getSuitabilityColor, getSuitabilityLabel, DEFAULT_CENTER, DEFAULT_ZOOM } from "@/lib/mapConfig";
-import { fetchBeachDetail } from "@/lib/api";
 import type { Beach } from "@/lib/api";
 
 interface ShorecastMapProps {
   beaches: Beach[];
+  onSelectBeach?: (id: string) => void;
 }
 
-export default function ShorecastMap({ beaches }: ShorecastMapProps) {
+export default function ShorecastMap({ beaches, onSelectBeach }: ShorecastMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<unknown>(null);
-  const { setSelectedBeach } = useShorecastStore();
 
   const initMap = useCallback(async (stillAlive: () => boolean) => {
     if (!mapRef.current || mapInstanceRef.current) return;
@@ -102,7 +100,7 @@ export default function ShorecastMap({ beaches }: ShorecastMapProps) {
       });
 
       // Click handler
-      map.on("click", "beach-circles", async (e) => {
+      map.on("click", "beach-circles", (e) => {
         if (!e.features?.[0]) return;
         const props = e.features[0].properties as Record<string, string | number>;
         const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
@@ -118,16 +116,12 @@ export default function ShorecastMap({ beaches }: ShorecastMapProps) {
                 <span style="font-size:20px;font-weight:700;color:${props.color};">${props.score}/100</span>
               </div>
               <p style="font-size:10px;color:#aaa;margin-top:6px;">Catalog guide, not today's forecast.</p>
+              ${onSelectBeach ? '<a href="#forecast" style="color:#7dd3fc;text-decoration:underline;font-size:11px">Open forecast overview</a>' : ''}
             </div>`
           )
           .addTo(map);
 
-        try {
-          const liveData = await fetchBeachDetail(String(props.id));
-          setSelectedBeach(liveData);
-        } catch (err) {
-          console.error("Beach detail fetch failed", err);
-        }
+        onSelectBeach?.(String(props.id));
       });
 
       map.on("mouseenter", "beach-circles", () => {
@@ -137,7 +131,7 @@ export default function ShorecastMap({ beaches }: ShorecastMapProps) {
         map.getCanvas().style.cursor = "";
       });
     });
-  }, [beaches, setSelectedBeach]);
+  }, [beaches, onSelectBeach]);
 
   useEffect(() => {
     let alive = true;

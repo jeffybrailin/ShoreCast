@@ -379,11 +379,15 @@ class PostgresStore:
     async def migrate(self):
         folder = os.path.join(os.path.dirname(__file__), "..", "db", "migrations")
         async with self.pool.acquire() as conn:
-            for name in ("003_operations.sql", "004_itinerary_proposals.sql", "005_session_controls.sql"):
-                with open(os.path.join(folder, name), encoding="utf-8") as handle:
-                    sql = handle.read()
-                for statement in _split_sql(sql):
-                    await conn.execute(statement)
+            async with conn.transaction():
+                # API and sentinel can bootstrap the same new database together.
+                # IF NOT EXISTS alone cannot prevent PostgreSQL catalog races.
+                await conn.execute("SELECT pg_advisory_xact_lock($1::bigint)", 0x53484F5245434153)
+                for name in ("003_operations.sql", "004_itinerary_proposals.sql", "005_session_controls.sql"):
+                    with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                        sql = handle.read()
+                    for statement in _split_sql(sql):
+                        await conn.execute(statement)
         logger.info("Operations schema is ready")
 
     async def create_session(self) -> dict:

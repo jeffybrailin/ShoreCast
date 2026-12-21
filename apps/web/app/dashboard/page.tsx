@@ -5,11 +5,12 @@ import BottomNav from "@/components/layout/BottomNav";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import ShorecatLogo from "@/components/ui/ShorecatLogo";
 import AlertBanner from "@/components/dashboard/AlertBanner";
+import WeatherPanel from "@/components/dashboard/WeatherPanel";
 import MapWrapper from "@/components/map/MapWrapper";
 import Link from "next/link";
 import {
   Bot, Compass, Map, ShieldAlert, Search,
-  TrendingUp, Sun, Sparkles, Bell, Star, X, MapPin, ArrowRight
+  TrendingUp, Star, X, MapPin
 } from "lucide-react";
 
 const STATES = ["All", ...getStates()];
@@ -105,6 +106,7 @@ function BeachCard({ beach }: { beach: typeof ALL_BEACHES[0] }) {
 export default function DashboardPage() {
   const [selectedState, setSelectedState] = useState("All");
   const [search, setSearch] = useState("");
+  const [forecastBeachId, setForecastBeachId] = useState("tn_001");
 
   const filtered = useMemo(() => {
     let list = ALL_BEACHES;
@@ -121,151 +123,55 @@ export default function DashboardPage() {
     return list;
   }, [selectedState, search]);
 
-  const safeCount = ALL_BEACHES.filter(b => b.suitability_score >= 75).length;
-
   return (
     <div className="min-h-screen pb-24 md:pb-0" style={{ background: "var(--c-bg)" }}>
-
-      {/* ── FULL-BLEED HERO WITH BG IMAGE ───────────── */}
-      <div className="relative w-full overflow-hidden" style={{ minHeight: "100vh", maxHeight: "100vh" }}>
-        {/* Background image */}
-        <img
-          src="https://images.unsplash.com/photo-1505228395891-9a51e7e86bf6?w=1920&q=85"
-          alt="Indian beach aerial"
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-        {/* Dark gradient overlay */}
-        <div className="absolute inset-0" style={{
-          background: "linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.3) 40%, rgba(0,0,0,0.7) 80%, rgba(9,9,11,1) 100%)"
-        }} />
-
-        {/* ── DESKTOP HEADER (overlay on hero) ─────── */}
-        <header className="hidden md:flex items-center justify-between px-10 py-6 absolute top-0 left-0 right-0 z-40">
-          <div className="flex items-center gap-3.5">
-            <ShorecatLogo size={44} />
-            <div>
-              <h1 className="text-[20px] font-bold tracking-tight text-white" style={{ fontFamily: "var(--font-display)" }}>
-                Shorecast
-              </h1>
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-white/50">
-                India's Coastal Intelligence
-              </p>
-            </div>
-          </div>
-
-          <nav className="flex items-center gap-1 p-1.5 rounded-2xl backdrop-blur-xl"
-            style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)" }}>
+      <header style={{ background: "var(--c-card-solid)", borderBottom: "1px solid var(--c-border)" }}>
+        <div className="mx-auto max-w-[1600px] px-4 md:px-10 py-3 flex items-center justify-between gap-3">
+          <Link href="/dashboard" className="flex items-center gap-2 font-bold" style={{ color: "var(--c-text)" }}>
+            <ShorecatLogo size={38} /> Shorecast
+          </Link>
+          <nav aria-label="Main navigation" className="hidden md:flex items-center flex-wrap gap-3 lg:gap-5 text-sm font-semibold">
             {[
-              { href: "/dashboard", icon: Map, label: "Dashboard", active: true },
+              { href: "/dashboard", icon: Map, label: "Dashboard" },
               { href: "/explore", icon: Compass, label: "Explore" },
               { href: "/compare", icon: TrendingUp, label: "Compare" },
               { href: "/itinerary", icon: TrendingUp, label: "Plan" },
               { href: "/emergency", icon: ShieldAlert, label: "Safety" },
-            ].map(({ href, icon: Icon, label, active }) => (
-              <Link key={href} href={href}
-                className={`flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded-xl transition-all duration-300`}
-                style={active
-                  ? { background: "rgba(255,255,255,0.15)", color: "white" }
-                  : { color: "rgba(255,255,255,0.55)" }
-                }>
-                <Icon className="w-4 h-4" /> {label}
+            ].map(({ href, icon: Icon, label }) => (
+              <Link key={href} href={href} className="flex items-center gap-1.5 py-2"
+                aria-current={href === "/dashboard" ? "page" : undefined}>
+                <Icon className="w-4 h-4" aria-hidden="true" /> {label}
               </Link>
             ))}
           </nav>
-
-          <div className="flex items-center gap-4">
-            <Link href="/chat"
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white shadow-lg hover:-translate-y-0.5 transition-all"
-              style={{ background: "linear-gradient(135deg,#F59E0B,#FBBF24)", color: "#09090B" }}>
-              <Bot className="w-4 h-4" /> Ask AI
-            </Link>
-            <ThemeToggle />
-          </div>
-        </header>
-
-        {/* ── MOBILE HEADER (overlay on hero) ─────── */}
-        <header className="md:hidden absolute top-0 left-0 right-0 z-40">
-          <div className="flex items-center justify-between px-5 pt-6 pb-4">
-            <div className="flex items-center gap-3">
-              <ShorecatLogo size={40} />
-              <span className="text-xl font-bold text-white tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
-                Shorecast
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              <ThemeToggle />
-              <button className="p-2.5 rounded-full backdrop-blur-xl"
-                style={{ background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)" }}>
-                <Bell className="w-4 h-4 text-white" />
-              </button>
-            </div>
-          </div>
-        </header>
-
-        {/* ── HERO TEXT (centered on screen) ────────── */}
-        <div className="relative z-10 flex flex-col items-center justify-center h-screen text-center px-6">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full mb-8 backdrop-blur-xl"
-            style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)" }}>
-            <Sparkles className="w-4 h-4 text-amber-400" />
-            <span className="text-xs font-bold uppercase tracking-widest text-white/90">India's #1 Premium Beach Guide</span>
-          </div>
-
-          <h1 className="text-5xl md:text-7xl font-bold text-white mb-6 leading-tight tracking-tight max-w-4xl" style={{ fontFamily: "var(--font-display)" }}>
-            Discover India's<br />
-            <span style={{ background: "linear-gradient(90deg, #FBBF24, #F59E0B, #FCD34D)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}>
-              Finest Coasts
-            </span>
-          </h1>
-
-          <p className="text-white/70 text-lg md:text-xl mb-10 max-w-xl leading-relaxed">
-            Real-time safety tracking, AI-powered itineraries, and curated intelligence for {ALL_BEACHES.length}+ stunning beaches.
-          </p>
-
-          {/* CTA Buttons */}
-          <div className="flex flex-col sm:flex-row gap-4 mb-16">
-            <button
-              onClick={() => document.getElementById("explore-section")?.scrollIntoView({ behavior: "smooth" })}
-              className="flex items-center justify-center gap-2 px-8 py-4 rounded-2xl text-base font-bold transition-all hover:-translate-y-1 shadow-2xl"
-              style={{ background: "linear-gradient(135deg,#F59E0B,#FBBF24)", color: "#09090B" }}>
-              Explore Beaches <ArrowRight className="w-4 h-4" />
-            </button>
-            <Link href="/chat"
-              className="flex items-center justify-center gap-2 px-8 py-4 rounded-2xl text-base font-bold text-white backdrop-blur-xl transition-all hover:-translate-y-1"
-              style={{ background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.25)" }}>
-              <Bot className="w-4 h-4" /> Ask AI Planner
-            </Link>
-          </div>
-
-          {/* Stats row */}
-          <div className="flex gap-6 md:gap-10">
-            {[
-              { value: ALL_BEACHES.length, label: "Beaches", icon: "🏖️" },
-              { value: safeCount, label: "Guide 75+", icon: "✅" },
-              { value: getStates().length, label: "States & UTs", icon: "🗺️" },
-            ].map(({ value, label, icon }) => (
-              <div key={label} className="flex flex-col items-center">
-                <span className="text-3xl md:text-4xl font-bold text-white mb-1" style={{ fontFamily: "var(--font-display)" }}>{value}</span>
-                <span className="text-[11px] font-semibold uppercase tracking-widest text-white/50">{label}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Scroll indicator */}
-          <div className="absolute bottom-10 flex flex-col items-center gap-2 animate-bounce">
-            <span className="text-[11px] text-white/50 uppercase tracking-widest font-semibold">Scroll to explore</span>
-            <div className="w-5 h-8 rounded-full flex items-start justify-center pt-1.5"
-              style={{ border: "2px solid rgba(255,255,255,0.3)" }}>
-              <div className="w-1 h-2 rounded-full bg-white/60" />
-            </div>
-          </div>
+          <ThemeToggle />
         </div>
-      </div>
+      </header>
 
-      {/* ── EXPLORE SECTION ─────────────────────────── */}
-      <div id="explore-section" className="max-w-[1600px] mx-auto w-full px-4 md:px-10 mt-10 md:mt-16 flex flex-col gap-10">
+      <main className="max-w-[1600px] mx-auto w-full px-4 md:px-10 pt-5 md:pt-8 flex flex-col gap-6 md:gap-8">
+        <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8">
+          <section className="min-w-0 flex flex-col justify-center items-start gap-3 rounded-2xl px-1 lg:px-5 lg:py-8">
+            <p className="text-xs font-bold uppercase tracking-widest" style={{ color: "var(--c-muted)" }}>India&apos;s coastal guide</p>
+            <h1 className="text-3xl md:text-5xl font-bold leading-tight tracking-tight" style={{ fontFamily: "var(--font-display)", color: "var(--c-text)" }}>
+              Plan your next coast day.
+            </h1>
+            <p className="max-w-md text-sm md:text-base leading-relaxed" style={{ color: "var(--c-muted)" }}>
+              Check a modelled forecast or explore the catalog of {ALL_BEACHES.length} destinations before planning your visit.
+            </p>
+            <div className="flex flex-wrap gap-2 text-sm font-semibold">
+              <Link href="/chat" className="inline-flex items-center gap-2 rounded-lg px-3 py-2.5" style={{ background: "#FBBF24", color: "#09090B" }}>
+                <Bot className="w-4 h-4" aria-hidden="true" /> Ask AI planner
+              </Link>
+              <Link href="/compare" className="inline-flex items-center gap-2 rounded-lg px-3 py-2.5" style={{ border: "1px solid var(--c-border)", color: "var(--c-text)" }}>
+                Compare beaches
+              </Link>
+            </div>
+          </section>
+          <WeatherPanel beachId={forecastBeachId} onBeachChange={setForecastBeachId} />
+        </div>
         <AlertBanner />
 
-        <section className="rounded-[1.5rem] overflow-hidden" style={{ border: "1px solid var(--c-border)", background: "var(--c-card-solid)" }}>
+        <section id="explore-section" className="rounded-[1.5rem] overflow-hidden" style={{ border: "1px solid var(--c-border)", background: "var(--c-card-solid)" }}>
           <div className="px-4 py-3">
             <h2 className="text-sm font-black" style={{ color: "var(--c-text)" }}>Catalog map</h2>
             <p className="text-[11px]" style={{ color: "var(--c-muted)" }}>
@@ -273,7 +179,7 @@ export default function DashboardPage() {
             </p>
           </div>
           <div className="h-64 md:h-80">
-            <MapWrapper beaches={ALL_BEACHES} />
+            <MapWrapper beaches={ALL_BEACHES} onSelectBeach={setForecastBeachId} />
           </div>
         </section>
 
@@ -365,7 +271,7 @@ export default function DashboardPage() {
             </div>
           )}
         </div>
-      </div>
+      </main>
 
       <BottomNav />
     </div>

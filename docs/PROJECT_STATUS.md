@@ -49,13 +49,23 @@ WP-12 passed on `9d9bd57` in run 50768332327 and on the clock-hour commit `da45a
 
 Local file mode runs without Docker. A production process returns 503 from `/api/ready` when the store is not Postgres or `JWT_SECRET` is `shorecast_dev_secret`. No public deployment URL exists. Portable Postgres 16 and Redis 5 are running outside the repo for tests. They are not a hosted deploy.
 
+## Night stabilization pass
+
+- Dashboard now distinguishes catalog information from a requested forecast. Stale, mismatched-hour, or unavailable data is not presented as current. Official-resource links are reachable independently of live forecast availability.
+- Startup applies the existing migration sequence atomically behind a transaction-scoped PostgreSQL advisory lock so the API and Warden cannot race while creating the same schema objects.
+- The API now reads the separate Warden process's latest pass via Redis. A missing, stale, or failed pass is reported as such instead of an API-local flag. This does not establish beach safety.
+- Official links now go directly to INCOIS marine advisories and the IMD coastal bulletin. Public CAP material was investigated but cannot yet substitute for verified, current marine coverage.
+- Independent local API run on PostgreSQL 16 and Redis 7: 37 tests passed, including concurrent startup and external heartbeat tests. A separate worker-side process wrote a live Redis heartbeat and a separate API-side process read it. PostgreSQL migration 004 and persisted itinerary fields were also verified across a real local restart. Nothing in these tests touches a hosted database.
+- Three new Chromium forecast regressions passed across the dashboard, beach detail, and comparison. The production Next.js 15.5.31 build passed type/lint checks and rendered 141 pages.
+- No production infrastructure or billing was activated; WP-22 and WP-23 are not closed by this pass.
+
 ## Critical defects
 
 None open in the verified paths. The old defect "missing UV is passed in as 0 and improves the score" is fixed.
 
 ## High-priority defects still open
 
-- The dashboard home is still a full-screen catalog hero. Live conditions are on the beach page.
+- Hosted dependencies are not yet authorized. The dashboard can ask for the selected beach’s real forecast, but must remain in catalog/unavailable mode if the backend cannot return it.
 - There is no permitted INCOIS or IMD bulletin feed, so official advisories stay empty. That empty list is not an all-clear.
 - No free always-on host is authorized for the API, worker, Postgres, and Redis together. A sleeping dyno would drop SSE and WebSockets. Billing was not turned on.
 

@@ -12,6 +12,7 @@ import sys
 
 from agents.sentinel import sentinel_loop, stop_sentinel
 from cache.redis_client import close_redis, init_redis
+from config import get_settings
 from db.connection import close_db, init_db
 from persistence.store import init_store
 
@@ -27,7 +28,7 @@ async def main():
         logger.error("The watch worker needs Postgres. The file store cannot reach API WebSockets.")
         sys.exit(1)
     try:
-        await sentinel_loop(publish=True)
+        await sentinel_loop(interval_seconds=get_settings().sentinel_interval_seconds, publish=True)
     finally:
         stop_sentinel()
         await close_db()

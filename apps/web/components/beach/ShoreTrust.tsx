@@ -36,7 +36,7 @@ export default function ShoreTrust({ quality }: { quality?: ForecastQuality | nu
       </p>
       <p className="text-[11px] mt-1" style={{ color: "var(--c-muted)" }}>
         Official swim advisory: {quality.official_advisory || "unavailable"}.
-        {missing.length ? ` Missing: ${missing.join(", ")}.` : " The readings used in this score are present."}
+        {missing.length ? ` Missing: ${missing.join(", ")}.` : status === "UNAVAILABLE" ? " No score was produced." : ""}
       </p>
       {quality.limitations?.[0] && (
         <p className="text-[11px] mt-1" style={{ color: "var(--c-muted)" }}>{quality.limitations[0]}</p>

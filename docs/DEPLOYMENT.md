@@ -18,7 +18,7 @@ Set `APP_ENV=production`, `PERSISTENCE=postgres`, `SENTINEL_EMBEDDED=false`, a u
 
 The API applies `003_operations.sql`, `004_itinerary_proposals.sql`, and `005_session_controls.sql` on startup. PostGIS is not required for that schema. Do not apply `002_advanced_schema.sql`. Redis clients speak RESP2 (`protocol=2`) so Redis 5 answers without `HELLO`.
 
-Run `uvicorn main:app --host 0.0.0.0 --port 8000` and, as a second process, `python -m workers.sentinel`. The default period is 600 seconds, with backoff after an error.
+Run `uvicorn main:app --host 0.0.0.0 --port 8000` and, as a second process, `python -m workers.sentinel`. The default period is 600 seconds, with backoff after an error. Set the same `SENTINEL_INTERVAL_SECONDS` and Redis URL on the API and worker. With `SENTINEL_EMBEDDED=false`, readiness exposes the latest Redis-backed worker pass: `current`, `failed`, `stale`, or `unavailable`. An unavailable or stale pass is not evidence of an active watch. API readiness alone does not certify worker health or beach conditions.
 
 Build the web app with `NEXT_PUBLIC_API_URL` set to the public API origin.
 

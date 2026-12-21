@@ -11,6 +11,7 @@ import socket
 from datetime import datetime, timezone
 
 from agents.memory import list_watches, update_watch
+from cache.sentinel_heartbeat import record_external_pass
 from persistence.store import get_store
 from realtime import deliver
 from services.open_meteo import get_marine_data, get_weather_data
@@ -224,6 +225,7 @@ async def sentinel_loop(interval_seconds: int = 600, publish: bool = False):
     await asyncio.sleep(5)
 
     while SENTINEL_RUNNING:
+        leased = False
         try:
             leased = await get_store().try_lease(holder, interval_seconds + 20)
             if leased:
@@ -236,12 +238,16 @@ async def sentinel_loop(interval_seconds: int = 600, publish: bool = False):
                 LAST_SUCCESS = datetime.now(timezone.utc).isoformat()
                 LAST_ERROR = None
                 failures = 0
+                if publish:
+                    await record_external_pass(last_success=LAST_SUCCESS, failed=False, interval=interval_seconds)
             else:
                 logger.info("Warden lease held by another worker")
         except Exception as exc:
             failures += 1
             LAST_ERROR = str(exc)
             logger.error("Warden watch error: %s", exc)
+            if publish and leased:
+                await record_external_pass(last_success=LAST_SUCCESS, failed=True, interval=interval_seconds)
         delay = next_delay(failures, interval_seconds) * random.uniform(0.85, 1.15)
         await asyncio.sleep(delay)
 

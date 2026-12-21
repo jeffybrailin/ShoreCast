@@ -1,47 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Waves, Wind, Sun, Thermometer } from "lucide-react";
-import ShoreTrust, { type ForecastQuality } from "./ShoreTrust";
-import ShoreTimeline, { type TimelineHour } from "./ShoreTimeline";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-interface WindowBlock {
-  start: string;
-  end: string;
-  status: "open" | "caution" | "closed" | string;
-  reason: string;
-  hours: number;
-}
-
-interface LiveReport {
-  name: string;
-  persona: string;
-  source: string;
-  available?: boolean;
-  fetched_at?: string | null;
-  stale?: boolean;
-  advisories?: Array<{ source: string; severity: string; message: string; note?: string }>;
-  score: { score: number; category: string; label?: string; color: string; missing?: string[] } | null;
-  quality?: ForecastQuality;
-  hours?: TimelineHour[];
-  now: {
-    time: string | null;
-    status: string;
-    reason: string;
-    wave_height_m: number | null;
-    wave_period_s: number | null;
-    wind_speed_kmh: number | null;
-    uv_index: number | null;
-    temperature_c: number | null;
-    onshore: boolean | null;
-    sea_level_m: number | null;
-  };
-  windows: WindowBlock[];
-  sea_level_lows: Array<{ time: string; height_m: number }>;
-  error?: string;
-}
+import ShoreTrust from "./ShoreTrust";
+import ShoreTimeline from "./ShoreTimeline";
+import OfficialAdvisories from "./OfficialAdvisories";
+import { isCurrentReading, PERSONAS, useLiveForecast, type Persona } from "@/hooks/useLiveForecast";
 
 const STATUS_COLOR: Record<string, string> = {
   open: "#10B981",
@@ -49,62 +13,46 @@ const STATUS_COLOR: Record<string, string> = {
   closed: "#EF4444",
 };
 
-const PERSONAS = ["swim", "kids", "surf", "snorkel"] as const;
+const STATUS_LABEL: Record<string, string> = {
+  open: "Favourable forecast",
+  caution: "Caution",
+  closed: "Unfavourable forecast",
+};
 
 export default function LiveConditions({ beachId }: { beachId: string }) {
-  const [report, setReport] = useState<LiveReport | null>(null);
-  const [error, setError] = useState("");
-  const [persona, setPersona] = useState<(typeof PERSONAS)[number]>("swim");
-
-  useEffect(() => {
-    let stop = false;
-    const load = async () => {
-      try {
-        const res = await fetch(`${API_BASE}/api/live/${beachId}?persona=${persona}`, { cache: "no-store" });
-        if (!res.ok) throw new Error("Live feed failed");
-        const data = await res.json();
-        if (!stop) {
-          if (data && (data.available === false || data.score || data.now)) {
-            setReport(data);
-            setError("");
-          } else if (data?.error) {
-            setError(String(data.error));
-          } else {
-            setReport(data);
-            setError("");
-          }
-        }
-      } catch {
-        if (!stop) setError("Live marine feed is offline. Start the API on port 8000.");
-      }
-    };
-    load();
-    const timer = setInterval(load, 60000);
-    return () => {
-      stop = true;
-      clearInterval(timer);
-    };
-  }, [beachId, persona]);
-
-  if (error && !report) {
+  const [persona, setPersona] = useState<Persona>("swim");
+  const [revision, setRevision] = useState(0);
+  const { report, error, loading } = useLiveForecast(beachId, persona, revision, 60_000);
+  const current = report && isCurrentReading(report);
+  const controls = (
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Forecast activity">
+      {PERSONAS.map((item) => (
+        <button key={item} type="button" onClick={() => setPersona(item)} aria-pressed={persona === item}
+          className="rounded-full min-h-9 px-3 py-1 text-[10px] font-black uppercase"
+          style={{ background: persona === item ? "var(--c-text)" : "var(--c-card)",
+            color: persona === item ? "var(--c-bg)" : "var(--c-muted)", border: "1px solid var(--c-border)" }}>
+          {item}
+        </button>
+      ))}
+    </div>
+  );
+  if (!report || !current || !report.score) {
     return (
-      <div className="rounded-2xl p-4 text-sm" style={{ background: "var(--c-card)", border: "1px solid var(--c-border)", color: "var(--c-muted)" }}>
-        {error}
-      </div>
-    );
-  }
-  if (report && report.available === false) {
-    return (
-      <div className="rounded-2xl p-4 text-sm" style={{ background: "var(--c-card)", border: "1px solid var(--c-border)", color: "var(--c-muted)" }}>
-        <p className="text-xs font-black uppercase tracking-wide" style={{ color: "var(--c-text)" }}>Forecast unavailable</p>
-        <p className="mt-1">{report.error || "Open-Meteo did not return a usable marine forecast. No safety score was calculated."}</p>
-      </div>
-    );
-  }
-  if (!report || !report.score) {
-    return (
-      <div className="rounded-2xl p-4 text-sm" style={{ background: "var(--c-card)", border: "1px solid var(--c-border)", color: "var(--c-muted)" }}>
-        Hydrographer is reading the next 48 hours…
+      <div className="space-y-4">
+        {controls}
+        <div role="status" className="rounded-2xl p-4 text-sm" style={{ background: "var(--c-card)", border: "1px solid var(--c-border)", color: "var(--c-muted)" }}>
+          <p className="font-bold" style={{ color: "var(--c-text)" }}>
+            {loading ? "Checking forecast…" : report?.available ? "No current forecast" : "Forecast unavailable"}
+          </p>
+          {!loading && (
+            <>
+              <p>{error || (report?.available ? "The returned forecast is stale or does not cover the current hour." : "No current reading or score is shown.")}</p>
+              <button className="mt-2 min-h-9 underline underline-offset-2 font-bold" type="button" onClick={() => setRevision((value) => value + 1)}>Retry forecast</button>
+            </>
+          )}
+        </div>
+        {report?.quality && <ShoreTrust quality={report.quality} />}
+        <OfficialAdvisories links={report?.official_links} />
       </div>
     );
   }
@@ -114,31 +62,16 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
   const shore = now.onshore == null ? "direction unknown" : now.onshore ? "onshore" : "offshore or cross-shore";
   const stats = [
     { label: "Wave", value: now.wave_height_m == null ? "—" : String(now.wave_height_m), unit: "m", Icon: Waves, color: "#06B6D4" },
-    { label: "Wind", value: now.wind_speed_kmh == null ? "—" : String(now.wind_speed_kmh), unit: "", Icon: Wind, color: "#8B5CF6" },
+    { label: "Wind", value: now.wind_speed_kmh == null ? "—" : String(now.wind_speed_kmh), unit: " km/h", Icon: Wind, color: "#8B5CF6" },
     { label: "UV", value: now.uv_index == null ? "—" : String(now.uv_index), unit: "", Icon: Sun, color: "#F59E0B" },
     { label: "Temp", value: now.temperature_c == null ? "—" : String(now.temperature_c), unit: "°C", Icon: Thermometer, color: "#EF4444" },
   ];
 
-  const label = score.label || score.category;
+  const label = score.label || "Forecast assessment";
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {PERSONAS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            onClick={() => setPersona(item)}
-            className="rounded-full px-3 py-1 text-[10px] font-black uppercase"
-            style={{
-              background: persona === item ? "var(--c-text)" : "var(--c-card)",
-              color: persona === item ? "var(--c-bg)" : "var(--c-muted)",
-              border: "1px solid var(--c-border)",
-            }}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
+      {controls}
+      <OfficialAdvisories links={report.official_links} />
       <ShoreTrust quality={report.quality} />
       <div className="rounded-2xl p-4" style={{ background: "var(--c-card)", border: "1px solid var(--c-border)" }}>
         <div className="flex items-center justify-between mb-3">
@@ -164,7 +97,7 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
         </p>
       </div>
 
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {stats.map(({ label, value, unit, Icon, color }) => (
           <div key={label} className="rounded-2xl p-3 text-center" style={{ background: "var(--c-card)", border: "1px solid var(--c-border)" }}>
             <div className="flex justify-center mb-2">
@@ -182,7 +115,7 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
 
       <div>
         <h2 className="text-sm font-black uppercase tracking-wide mb-3 flex items-center gap-2" style={{ fontFamily: "var(--font-display)", color: "var(--c-text)" }}>
-          <Waves className="w-4 h-4" style={{ color: "#06B6D4" }} /> Swim windows
+          <Waves className="w-4 h-4" style={{ color: "#06B6D4" }} /> Forecast windows
         </h2>
         <div className="space-y-2">
           {report.windows.length === 0 && (
@@ -195,7 +128,7 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
               <div key={`${window.start}-${window.status}`} className="rounded-2xl px-3 py-2.5 flex items-start gap-3"
                 style={{ background: "var(--c-card)", border: "1px solid var(--c-border)" }}>
                 <span className="text-[10px] font-black uppercase px-2 py-1 rounded-full shrink-0" style={{ background: `${color}18`, color }}>
-                  {window.status}
+                  {STATUS_LABEL[window.status] || "Unknown"}
                 </span>
                 <div>
                   <p className="text-xs font-bold" style={{ color: "var(--c-text)" }}>{span}</p>

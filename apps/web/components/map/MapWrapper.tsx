@@ -14,6 +14,6 @@ const ShorecastMap = dynamic(() => import("@/components/map/ShorecastMap"), {
   ),
 });
 
-export default function MapWrapper({ beaches }: { beaches: Beach[] }) {
-  return <ShorecastMap beaches={beaches} />;
+export default function MapWrapper({ beaches, onSelectBeach }: { beaches: Beach[]; onSelectBeach?: (id: string) => void }) {
+  return <ShorecastMap beaches={beaches} onSelectBeach={onSelectBeach} />;
 }

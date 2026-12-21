@@ -1,5 +1,8 @@
 """Hourly coastal windows from Open-Meteo. Shared by the crew and the live beach API."""
 from datetime import datetime, timezone
+from math import isfinite
+
+from services.clock import as_india, india_zone
 
 WEST_FACING = {
     "Maharashtra", "Goa", "Kerala", "Karnataka", "Gujarat",
@@ -32,8 +35,6 @@ def is_onshore(wave_direction, facing: int):
 
 def _reading_index(hours: list[dict]) -> tuple[int, bool]:
     """Latest hour at or before the India clock. Do not treat midnight as the present."""
-    from services.clock import as_india, india_zone
-
     if not hours:
         return 0, False
     zone = india_zone()
@@ -58,18 +59,39 @@ def _reading_index(hours: list[dict]) -> tuple[int, bool]:
 
 
 def _num(value, default=None):
-    if value is None:
+    if value is None or isinstance(value, bool):
         return default
     try:
-        return float(value)
-    except (TypeError, ValueError):
+        result = float(value)
+        return result if isfinite(result) else default
+    except (TypeError, ValueError, OverflowError):
         return default
+
+
+def _weather_time(value):
+    """Compare model issue hours, including offset-bearing timestamps."""
+    if not isinstance(value, str) or "T" not in value:
+        return None
+    try:
+        return as_india(datetime.fromisoformat(value))
+    except ValueError:
+        return None
+
+
+def _reading(bucket: dict, key: str, index: int | None):
+    arr = bucket.get(key)
+    if not isinstance(arr, list) or index is None or index < 0 or index >= len(arr):
+        return None
+    value = _num(arr[index])
+    if value is not None and key in {"wave_height", "wave_period", "uv_index", "wind_speed_10m", "precipitation"} and value < 0:
+        return None
+    return value
 
 
 def _label(ts: str) -> str:
     try:
         return datetime.fromisoformat(ts).strftime("%a %H:%M")
-    except ValueError:
+    except (TypeError, ValueError):
         return ts
 
 
@@ -80,10 +102,12 @@ def _hour_status(wave, period, uv, wind, precip, persona: str, onshore):
     if persona == "surf":
         if wave is None:
             return "caution", "no wave reading"
-        period = period or 0
-        wind = wind or 0
+        if not 0.8 <= wave <= 2.6 or (period is not None and period < 7) or (wind is not None and wind >= 40):
+            return "closed", f"surf window missed ({wave:.1f}m)"
+        if period is None or wind is None or precip is None:
+            return "caution", "missing period, wind or precipitation reading"
         if 0.8 <= wave <= 2.6 and period >= 7 and wind < 40:
-            side = "offshore" if onshore is False else "onshore" if onshore else "wind unknown"
+            side = "offshore" if onshore is False else "onshore" if onshore else "swell direction unknown"
             status = "open" if onshore is False else "caution"
             return status, f"{wave:.1f}m · {period:.0f}s · {side}"
         return "closed", f"surf window missed ({wave:.1f}m)"
@@ -111,10 +135,12 @@ def _hour_status(wave, period, uv, wind, precip, persona: str, onshore):
         return "closed", detail or "unsafe"
     if soft:
         return "caution", detail or "take care"
-    if wave is None:
-        return "caution", "waiting on a marine reading"
-    uv_bit = f" · UV {uv:.0f}" if uv is not None else ""
-    return "open", f"wave {wave:.1f}m{uv_bit}"
+    missing = [label for label, value in (("waves", wave), ("UV", uv), ("wind", wind), ("precipitation", precip)) if value is None]
+    if missing:
+        return "caution", "missing " + ", ".join(missing)
+    if onshore is None and wave >= 1.1:
+        return "caution", "swell direction unknown"
+    return "open", f"wave {wave:.1f}m · UV {uv:.0f}"
 
 
 def _group(hours: list[dict]) -> list[dict]:
@@ -154,15 +180,19 @@ def _group(hours: list[dict]) -> list[dict]:
 def _forecast_ok(marine: dict) -> bool:
     if not isinstance(marine, dict) or marine.get("_mock") or marine.get("ok") is False:
         return False
-    hourly = marine.get("hourly") or {}
+    hourly = marine.get("hourly")
+    if not isinstance(hourly, dict):
+        return False
     times = hourly.get("time") or []
     waves = hourly.get("wave_height") or []
     if not isinstance(times, list) or not isinstance(waves, list):
         return False
     if len(times) < 6 or len(waves) < 6:
         return False
-    numbers = [value for value in waves[:24] if isinstance(value, (int, float)) and not isinstance(value, bool)]
-    return len(numbers) >= 4
+    stamps = [_weather_time(value) for value in times[:48]]
+    if any(value is None for value in stamps) or any(a >= b for a, b in zip(stamps, stamps[1:])):
+        return False
+    return sum(_reading(hourly, "wave_height", i) is not None for i in range(min(24, len(times)))) >= 4
 
 
 def _empty_now() -> dict:
@@ -186,8 +216,8 @@ def _empty_now() -> dict:
 
 
 OFFICIAL_LINKS = [
-    {"name": "INCOIS", "url": "https://incois.gov.in/"},
-    {"name": "India Meteorological Department", "url": "https://mausam.imd.gov.in/"},
+    {"name": "INCOIS High Wave & Swell Surge Advisories", "url": "https://incois.gov.in/site/services/hwa.jsp"},
+    {"name": "IMD Coastal Weather Bulletins", "url": "https://mausam.imd.gov.in/responsive/coastal_forecast.php"},
 ]
 
 
@@ -286,36 +316,34 @@ def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "
 
     persona = persona if persona in PERSONA_WAVE else "swim"
     facing = facing_for(beach.get("state", ""))
-    marine = marine or {}
-    weather = weather or {}
+    marine = marine if isinstance(marine, dict) else {}
+    weather = weather if isinstance(weather, dict) else {}
     if not _forecast_ok(marine):
         reason = marine.get("error") or "Marine forecast missing or malformed. No safety score was calculated."
         return _unavailable_report(beach, marine, weather, persona, reason)
-    marine_h = marine.get("hourly") or {}
-    weather_h = weather.get("hourly") or {}
-    times = marine_h.get("time") or weather_h.get("time") or []
-    weather_index = {t: i for i, t in enumerate(weather_h.get("time") or [])}
+    marine_h = marine["hourly"]
+    weather_h = weather.get("hourly")
+    weather_h = weather_h if weather.get("ok") is not False and isinstance(weather_h, dict) else {}
+    times = marine_h["time"]
+    weather_times = weather_h.get("time")
+    weather_index = {}
+    for i, ts in enumerate(weather_times if isinstance(weather_times, list) else []):
+        stamp = _weather_time(ts)
+        if stamp is not None:
+            # Don't arbitrarily choose between two readings for the same hour.
+            weather_index[stamp] = None if stamp in weather_index else i
 
     hours = []
-    sea_points = []
     for i, ts in enumerate(times[:48]):
-        wi = weather_index.get(ts, i if i < len(weather_h.get("time") or []) else None)
-
-        def pick(bucket, key, idx):
-            arr = bucket.get(key) or []
-            if idx is None or idx >= len(arr):
-                return None
-            return _num(arr[idx])
-
-        wave = pick(marine_h, "wave_height", i)
-        period = pick(marine_h, "wave_period", i)
-        direction = pick(marine_h, "wave_direction", i)
-        sea = pick(marine_h, "sea_level_height_msl", i)
-        uv = pick(weather_h, "uv_index", wi)
-        wind = pick(weather_h, "wind_speed_10m", wi)
-        wind_dir = pick(weather_h, "wind_direction_10m", wi)
-        precip = pick(weather_h, "precipitation", wi)
-        temp = pick(weather_h, "temperature_2m", wi)
+        wi = weather_index.get(_weather_time(ts))
+        wave = _reading(marine_h, "wave_height", i)
+        period = _reading(marine_h, "wave_period", i)
+        direction = _reading(marine_h, "wave_direction", i)
+        sea = _reading(marine_h, "sea_level_height_msl", i)
+        uv = _reading(weather_h, "uv_index", wi)
+        wind = _reading(weather_h, "wind_speed_10m", wi)
+        precip = _reading(weather_h, "precipitation", wi)
+        temp = _reading(weather_h, "temperature_2m", wi)
         shore = is_onshore(direction, facing)
         status, reason = _hour_status(wave, period, uv, wind, precip, persona, shore)
         hours.append({
@@ -330,30 +358,22 @@ def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "
             "sea_level_m": None if sea is None else round(sea, 2),
             "temperature_c": None if temp is None else round(temp, 1),
         })
-        if sea is not None:
-            sea_points.append({"time": _label(ts), "iso": ts, "height_m": round(sea, 2)})
 
     now_i, clock_aligned = _reading_index(hours)
     now = hours[now_i] if hours else None
-    weather_at = weather_index.get(times[now_i], now_i) if times and now_i < len(times) else now_i
+    weather_at = weather_index.get(_weather_time(times[now_i]))
 
-    def at(bucket, key, idx):
-        arr = bucket.get(key) or []
-        if idx is None or idx >= len(arr):
-            return None
-        return _num(arr[idx])
-
-    wave_now = at(marine_h, "wave_height", now_i)
-    period_now = at(marine_h, "wave_period", now_i)
-    dir_now = at(marine_h, "wave_direction", now_i)
-    swell_now = at(marine_h, "swell_wave_height", now_i)
-    current_now = at(marine_h, "ocean_current_velocity", now_i)
-    sea_now = at(marine_h, "sea_level_height_msl", now_i)
-    uv_now = at(weather_h, "uv_index", weather_at)
-    temp_now = at(weather_h, "temperature_2m", weather_at)
-    wind_now = at(weather_h, "wind_speed_10m", weather_at)
-    gust_now = at(weather_h, "wind_gusts_10m", weather_at)
-    wind_dir_now = at(weather_h, "wind_direction_10m", weather_at)
+    wave_now = _reading(marine_h, "wave_height", now_i)
+    period_now = _reading(marine_h, "wave_period", now_i)
+    dir_now = _reading(marine_h, "wave_direction", now_i)
+    swell_now = _reading(marine_h, "swell_wave_height", now_i)
+    current_now = _reading(marine_h, "ocean_current_velocity", now_i)
+    sea_now = _reading(marine_h, "sea_level_height_msl", now_i)
+    uv_now = _reading(weather_h, "uv_index", weather_at)
+    temp_now = _reading(weather_h, "temperature_2m", weather_at)
+    wind_now = _reading(weather_h, "wind_speed_10m", weather_at)
+    gust_now = _reading(weather_h, "wind_gusts_10m", weather_at)
+    wind_dir_now = _reading(weather_h, "wind_direction_10m", weather_at)
     shore_now = is_onshore(dir_now, facing)
 
     if wave_now is None:
@@ -370,6 +390,8 @@ def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "
         wind_speed=wind_now,
     )
     score["basis"] = "open-meteo-forecast"
+    if _reading(weather_h, "precipitation", weather_at) is None:
+        score["missing"].append("precipitation")
     if shore_now and wave_now >= 1.4:
         score["score"] = round(max(0.0, score["score"] - 8), 1)
         if score["score"] >= 75:
@@ -390,8 +412,8 @@ def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "
     score["label"] = FORECAST_LABELS.get(score["category"], "forecast reading")
 
     lows = []
-    raw_sea = [_num(v) for v in (marine_h.get("sea_level_height_msl") or [])[:48]]
     sea_times = times[:48]
+    raw_sea = [_reading(marine_h, "sea_level_height_msl", i) for i in range(len(sea_times))]
     for i in range(1, len(raw_sea) - 1):
         if raw_sea[i] is None or raw_sea[i - 1] is None or raw_sea[i + 1] is None:
             continue

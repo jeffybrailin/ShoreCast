@@ -9,7 +9,7 @@
 | Frontend | Next.js 15 (App Router) + Tailwind CSS + MapLibre GL JS |
 | Backend | FastAPI (Python 3.12, async) |
 | AI Agents | Coastal crew (Dispatcher, Hydrographer, Naturalist, Concierge, Warden, Navigator). Groq narrates when a free key is set |
-| Database | PostgreSQL 16 + PostGIS + pgvector |
+| Database | PostgreSQL 16 (plain operational schema) |
 | Cache | Redis 7 |
 | Marine Data | Open-Meteo (free, no key needed) |
 | Safety Alerts | GDACS public RSS when an event is near the coast. Missing feeds add no penalty |
@@ -27,8 +27,7 @@
 ```bash
 docker-compose up -d
 ```
-This starts Postgres+PostGIS+pgvector on :5432 and Redis on :6379.
-The SQL migration runs automatically on first boot, seeding 10 Indian beaches.
+This starts Postgres on :5432 and Redis on :6379. The API and worker migrate the operational schema on startup. The catalog ships with the API.
 
 ### 2. Start FastAPI Backend
 ```bash
@@ -150,7 +149,7 @@ See `apps/api/.env.example`. Never commit `.env`.
 ## Production
 
 1. Start Postgres and Redis: `docker compose up -d db redis`
-2. Apply schema. `001_init_postgis.sql` loads the first time the database volume is created. The API applies `apps/api/db/migrations/003_operations.sql` on startup. That file does not need PostGIS.
+2. Apply schema. `003_operations.sql` through `005_session_controls.sql` run automatically. Keep the legacy PostGIS seed in a separate database.
 3. Set `APP_ENV=production`, `PERSISTENCE=postgres`, `SENTINEL_EMBEDDED=false`, a private `JWT_SECRET`, and `ALLOWED_ORIGINS` to the real site origin.
 4. API: `docker compose up -d api` or `uvicorn main:app --host 0.0.0.0 --port 8000` from `apps/api`.
 5. Worker: `docker compose up -d worker` or `python -m workers.sentinel` from `apps/api`. The worker exits if Postgres is down. It checks active watches about every 10 minutes (`SENTINEL_INTERVAL_SECONDS`, default 600) and backs off after failures. The beach page refreshes the cached forecast about once a minute. A forecast change proposes an itinerary revision. The saved plan changes only when that session accepts it, unless `auto_apply` is set on the itinerary. Project status lives in `docs/PROJECT_STATUS.md`.
@@ -179,7 +178,7 @@ GitHub Actions runs that suite against Postgres 16 and runs `npm run build` for 
 - Nearby cards on a beach page are catalog copy. The crew asks OpenStreetMap when a question needs places.
 - The file store is a single-machine development fallback. Production `/ready` rejects it.
 - The rate limit is in memory for one API process.
-- The WebSocket token is a query parameter so the browser can connect. Do not log request URLs.
+- The WebSocket uses a single-use ticket valid for 60 seconds. Do not log request URLs.
 - One open socket is kept per session. A second tab replaces the first.
 - Groq is optional. Without a key, Navigator sends the structured brief unchanged.
 

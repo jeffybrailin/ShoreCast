@@ -4,6 +4,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
+RUN python -c "import main, workers.sentinel; from data.beaches_india import BEACHES; assert BEACHES"
+RUN useradd --system --create-home shorecast
+USER shorecast
 
 ENV APP_ENV=production
 ENV PERSISTENCE=postgres

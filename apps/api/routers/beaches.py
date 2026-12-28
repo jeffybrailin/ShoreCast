@@ -166,6 +166,19 @@ async def health_check():
     return {"status": "ok", "service": "shorecast-api", "beach_count": len(MASTER_BEACHES)}
 
 
+async def _database_ready(pool) -> bool:
+    if pool is None:
+        return False
+    try:
+        # Check connectivity and the operational schema without reading user data.
+        await asyncio.wait_for(pool.execute(
+            "SELECT session_id, signature FROM alerts LIMIT 0"
+        ), timeout=2)
+        return True
+    except Exception:
+        return False
+
+
 @router.get("/ready")
 async def ready_check():
     from cache.redis_client import get_redis
@@ -178,6 +191,9 @@ async def ready_check():
     settings = get_settings()
     store = get_store()
     reasons = []
+    database = await _database_ready(get_pool())
+    if settings.app_env == "production" and store.kind == "postgres" and not database:
+        reasons.append("operational database unavailable")
     if settings.app_env == "production" and store.kind != "postgres":
         reasons.append("postgres persistence is required in production")
     if settings.app_env == "production" and settings.jwt_secret in ("", "shorecast_dev_secret"):
@@ -185,7 +201,7 @@ async def ready_check():
     body = {
         "status": "ready" if not reasons else "degraded",
         "persistence": store.kind,
-        "database": get_pool() is not None,
+        "database": database,
         "redis": get_redis() is not None,
         "worker": "embedded" if settings.sentinel_embedded else "external",
         "worker_heartbeat": (worker_status() if settings.sentinel_embedded else

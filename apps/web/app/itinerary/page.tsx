@@ -10,7 +10,8 @@ import { apiBase, authorizedSession, ensureSession, sessionHeaders } from "@/lib
 interface ActivityItem { id: string; time: string; activity: string; location: string; status: string; agent_notes: string | null; weather_dependency: boolean }
 interface ItineraryDay { date: string; items: ActivityItem[] }
 interface Proposal { message: string; affected_item_ids: string[]; severity?: string }
-interface Itinerary { id: string; title: string; destination: string; status: string; days: ItineraryDay[]; mutations: object[]; created_at: string; pending_proposal?: Proposal | null }
+interface Mutation { item_id?: string; action?: string; reason?: string; timestamp?: string; agent?: string }
+interface Itinerary { id: string; title: string; destination: string; status: string; days: ItineraryDay[]; mutations: Mutation[]; created_at: string; pending_proposal?: Proposal | null }
 
 const STATUS_ICON: Record<string, React.ReactNode> = {
   scheduled: <CheckCircle className="w-3.5 h-3.5 text-green-500" />,
@@ -30,6 +31,7 @@ export default function ItineraryPage() {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [notice, setNotice] = useState("");
   const [form, setForm] = useState({ title: "", destination: "Goa", days: 3, interests: ["family"] });
 
   const load = async () => {
@@ -79,6 +81,9 @@ export default function ItineraryPage() {
       setLoadError("The proposal could not be updated.");
       return;
     }
+    setNotice(action === "accept"
+      ? "Revision accepted. The saved plan now includes that change."
+      : "Original plan kept. The proposal was dismissed and nothing was overwritten.");
     await load();
   };
 
@@ -105,14 +110,17 @@ export default function ItineraryPage() {
       </header>
 
       <div className="max-w-2xl mx-auto px-4 py-5 space-y-4">
-        <button onClick={() => setShowCreate(true)} className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl text-sm font-black" style={{ background: "#FBBF24", color: "#0F172A" }}>
+        {notice && (
+          <p className="text-sm rounded-xl px-3 py-2" style={{ background: "var(--c-hover)", color: "var(--c-text)" }} role="status">{notice}</p>
+        )}
+        <button onClick={() => setShowCreate(true)} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold min-h-11" style={{ background: "var(--c-text)", color: "var(--c-bg)" }}>
           <Plus className="w-4 h-4" /> Plan a New Coastal Trip
         </button>
 
         {/* Create modal */}
         {showCreate && (
           <div className="rounded-2xl p-5 space-y-4" style={{ background: "var(--c-card)", border: "2px solid #FBBF24" }}>
-            <h3 className="text-sm font-black" style={{ color: "var(--c-text)" }}>✈️ New Coastal Itinerary</h3>
+            <h3 className="text-sm font-semibold" style={{ color: "var(--c-text)" }}>New coastal itinerary</h3>
             <input value={form.title} onChange={e => setForm({...form,title:e.target.value})} placeholder="Trip title (e.g. Goa Adventure 2025)"
               className="w-full rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
               style={{ background: "var(--c-input)", border: "1px solid var(--c-border)", color: "var(--c-text)" }} />
@@ -149,7 +157,7 @@ export default function ItineraryPage() {
             <div className="flex gap-2">
               <button onClick={() => setShowCreate(false)} className="flex-1 py-2.5 rounded-xl text-sm font-bold" style={{ background: "var(--c-hover)", color: "var(--c-muted)" }}>Cancel</button>
               <button onClick={create} disabled={creating || !form.title} className="flex-1 py-2.5 rounded-xl text-sm font-black text-white disabled:opacity-50" style={{ background: "#0F172A" }}>
-                {creating ? "Creating..." : "Create Trip ✈️"}
+                {creating ? "Creating..." : "Create trip"}
               </button>
             </div>
           </div>
@@ -162,8 +170,7 @@ export default function ItineraryPage() {
 
         {!loading && itineraries.length === 0 && !showCreate && (
           <div className="text-center py-12 space-y-3">
-            <p className="text-4xl">🏖️</p>
-            <p className="text-sm font-bold" style={{ color: "var(--c-text)" }}>No trips planned yet</p>
+            <p className="text-sm font-semibold" style={{ color: "var(--c-text)" }}>No trips planned yet</p>
             <p className="text-xs" style={{ color: "var(--c-muted)" }}>Create a trip above, or ask the AI to plan one for you</p>
             <Link href="/chat" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold text-white" style={{ background: "#0F172A" }}>
               <Bot className="w-4 h-4" /> Ask AI to Plan
@@ -189,12 +196,24 @@ export default function ItineraryPage() {
               <div className="border-t px-4 pb-4 space-y-4" style={{ borderColor: "var(--c-border)" }}>
                 {it.pending_proposal && (
                   <div className="rounded-xl p-3 space-y-2" style={{ background: "rgba(217,119,6,0.08)", border: "1px solid rgba(217,119,6,0.35)" }}>
-                    <p className="text-xs font-bold">Proposed change. The saved plan is still the one below.</p>
+                    <p className="text-xs font-bold">Proposed change. Nothing is overwritten until you accept. The saved plan is still the one below.</p>
                     <p className="text-[11px]" style={{ color: "var(--c-muted)" }}>{it.pending_proposal.message}</p>
                     <div className="flex gap-2">
-                      <button type="button" onClick={() => decide(it.id, "accept")} className="rounded-lg px-3 py-1 text-[11px] font-black" style={{ background: "var(--c-text)", color: "var(--c-bg)" }}>Accept</button>
-                      <button type="button" onClick={() => decide(it.id, "reject")} className="rounded-lg px-3 py-1 text-[11px] font-black" style={{ border: "1px solid var(--c-border)" }}>Keep original</button>
+                      <button type="button" onClick={() => decide(it.id, "accept")} className="rounded-lg px-3 py-2 text-xs font-semibold min-h-11" style={{ background: "var(--c-text)", color: "var(--c-bg)" }}>Accept</button>
+                      <button type="button" onClick={() => decide(it.id, "reject")} className="rounded-lg px-3 py-2 text-xs font-semibold min-h-11" style={{ border: "1px solid var(--c-border)", color: "var(--c-text)" }}>Keep original</button>
                     </div>
+                  </div>
+                )}
+                {it.mutations.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--c-muted)" }}>Version history</p>
+                    <ul className="mt-1 space-y-1">
+                      {it.mutations.map((mutation, index) => (
+                        <li key={`${mutation.item_id}-${index}`} className="text-[11px]" style={{ color: "var(--c-text)" }}>
+                          {mutation.action || "update"}{mutation.reason ? ` · ${mutation.reason}` : ""}{mutation.timestamp ? ` · ${mutation.timestamp}` : ""}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
                 {it.days.map((day, di) => (
@@ -215,7 +234,7 @@ export default function ItineraryPage() {
                             <p className="text-xs font-bold truncate" style={{ color: "var(--c-text)" }}>{item.activity}</p>
                             {item.agent_notes && (
                               <p className="text-[10px] mt-0.5 font-medium" style={{ color: item.status==="cancelled" ? "#DC2626" : "#D97706" }}>
-                                ⚠️ {item.agent_notes}
+                                {item.agent_notes}
                               </p>
                             )}
                           </div>

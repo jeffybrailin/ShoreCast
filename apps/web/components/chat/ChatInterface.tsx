@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { Send, Mic, MicOff, Waves, User, MapPin, AlertTriangle } from "lucide-react";
 import { streamChat } from "@/lib/api";
 import { apiBase, authorizedSession, sessionHeaders } from "@/lib/session";
-import AgentThought from "./AgentThought";
+import AgentCrew from "./AgentCrew";
 import { useWebSocket } from "@/hooks/useWebSocket";
 
 interface Thought {
@@ -24,12 +24,10 @@ interface Message {
 }
 
 const QUICK_PROMPTS = [
-  { label: "🏖️ Best Goa beaches", text: "What are the best beaches in Goa for November?" },
-  { label: "🌊 Radhanagar safety", text: "Is Radhanagar Beach safe for swimming this week?" },
-  { label: "🏨 Hotels near Marina", text: "Find hotels near Marina Beach Chennai" },
-  { label: "🎯 Kovalam attractions", text: "Top tourist spots near Kovalam Beach Kerala?" },
-  { label: "🤿 Snorkeling beaches", text: "Best Indian beaches for snorkeling and scuba diving?" },
-  { label: "🐢 Turtle beaches", text: "Which beaches have olive ridley turtle nesting in India?" },
+  { label: "Kudle swim hours", text: "Is Kudle Beach suitable for a swim in the next few hours?" },
+  { label: "Marina wind and waves", text: "What does the marine forecast say for wind and waves at Marina Beach today?" },
+  { label: "Family plan, Gokarna", text: "Plan 3 days around Kudle Beach for a family. Do not change a saved itinerary unless I accept it." },
+  { label: "Compare two beaches", text: "Compare the swim forecast for Kudle Beach and Marina Beach." },
 ];
 
 function TypingDots() {
@@ -55,13 +53,9 @@ function MessageBubble({ msg, loading, isLast }: { msg: Message; loading: boolea
         </div>
       )}
       <div className={`max-w-[82%] flex flex-col ${isUser ? "items-end" : "items-start"} gap-1`}>
-        {msg.thoughts && msg.thoughts.length > 0 && (
-          <div className="flex flex-wrap gap-1 max-w-full">
-            {msg.thoughts.map((t, j) => (
-              <AgentThought key={j} {...t} />
-            ))}
-          </div>
-        )}
+        {!isUser && (msg.thoughts?.length || (loading && isLast)) ? (
+          <AgentCrew thoughts={msg.thoughts || []} active={loading && isLast} />
+        ) : null}
         {loading && isLast && !isUser && !msg.content ? (
           <TypingDots />
         ) : msg.content ? (
@@ -70,7 +64,7 @@ function MessageBubble({ msg, loading, isLast }: { msg: Message; loading: boolea
               ? { background: "#FBBF24", color: "#0F172A", borderRadius: "1rem 1rem 0.25rem 1rem" }
               : { background: "var(--c-card)", border: "1px solid var(--c-border)", color: "var(--c-text)", borderRadius: "1rem 1rem 1rem 0.25rem" }
             }>
-            {msg.content}
+            {msg.content.replace(/\*\*/g, "")}
             {loading && isLast && !isUser && (
               <span className="inline-block w-0.5 h-4 bg-amber-400 animate-pulse ml-1 align-middle" />
             )}
@@ -99,6 +93,7 @@ export default function ChatInterface() {
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
   const [noApi, setNoApi] = useState(false);
+  const [failedText, setFailedText] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [sessionToken, setSessionToken] = useState("");
   const [liveLine, setLiveLine] = useState("Crew idle");
@@ -182,7 +177,7 @@ export default function ChatInterface() {
   const sendMessage = async (text?: string) => {
     const userMsg = (text || input).trim();
     if (!userMsg || loading || !sessionId || !sessionToken) return;
-    setInput(""); setLoading(true); setNoApi(false);
+    setInput(""); setLoading(true); setNoApi(false); setFailedText("");
     setMessages((prev) => [...prev, { role: "user", content: userMsg }]);
     const assistantMsg: Message = { role: "assistant", content: "", thoughts: [] };
     setMessages((prev) => [...prev, assistantMsg]);
@@ -213,6 +208,7 @@ export default function ChatInterface() {
       }
     } catch {
       setNoApi(true);
+      setFailedText(userMsg);
       setMessages((prev) => [...prev.slice(0, -1), {
         role: "assistant",
         content:
@@ -244,13 +240,18 @@ export default function ChatInterface() {
         <div className="mx-4 mb-2 flex items-start gap-2 px-3 py-2.5 rounded-xl text-xs font-medium"
           style={{ background: "rgba(249,115,22,0.1)", border: "1px solid rgba(249,115,22,0.25)", color: "#EA580C" }}>
           <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-          <span>API offline. Run <code className="font-mono px-1 rounded" style={{ background: "rgba(249,115,22,0.15)" }}>uvicorn main:app --reload</code> in apps/api</span>
+          <span>The crew could not answer. Check that the API on port 8000 is running.</span>
+          {failedText && (
+            <button type="button" onClick={() => sendMessage(failedText)} className="shrink-0 underline font-semibold">
+              Retry
+            </button>
+          )}
         </div>
       )}
 
-      {messages.length <= 1 && (
+      {!loading && (
         <div className="px-4 pb-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: "var(--c-muted)" }}>Quick Prompts</p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: "var(--c-muted)" }}>Suggested questions</p>
           <div className="flex flex-wrap gap-2">
             {QUICK_PROMPTS.map((p) => (
               <button key={p.label} onClick={() => sendMessage(p.text)}
@@ -277,6 +278,7 @@ export default function ChatInterface() {
             <input ref={inputRef} type="text" value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendMessage()}
+              aria-label="Message the coastal crew"
               placeholder={listening ? "Listening..." : "Ask about any Indian beach..."}
               disabled={loading}
               className="w-full pl-9 pr-4 py-2.5 rounded-2xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-400 transition-all"

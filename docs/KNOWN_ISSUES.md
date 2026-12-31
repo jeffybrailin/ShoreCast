@@ -24,7 +24,7 @@ Fixed: a missing UV index or model sea level was passed into the score as 0. Tho
 
 ## P2
 
-- The dashboard opens on a full-screen catalog hero. The useful forecast is on the beach page.
+- The dashboard opens on the catalog map and a forecast overview. A live Open-Meteo reading loads only after Check forecast, so a catalog pin is never shown as today's conditions. Official feeds remain empty until a real bulletin arrives.
 - Nearby cards on the beach page are catalog copy, not a fresh Overpass search.
 - Overpass often returns no named place within the 8 second timeout.
 - Undo after accept is stored in `versions` and is not a separate button.

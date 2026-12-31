@@ -7,11 +7,14 @@ import type { Beach } from "@/lib/api";
 interface ShorecastMapProps {
   beaches: Beach[];
   onSelectBeach?: (id: string) => void;
+  selectedId?: string;
 }
 
-export default function ShorecastMap({ beaches, onSelectBeach }: ShorecastMapProps) {
+export default function ShorecastMap({ beaches, onSelectBeach, selectedId }: ShorecastMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<unknown>(null);
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
 
   const initMap = useCallback(async (stillAlive: () => boolean) => {
     if (!mapRef.current || mapInstanceRef.current) return;
@@ -54,7 +57,6 @@ export default function ShorecastMap({ beaches, onSelectBeach }: ShorecastMapPro
 
       map.addSource("beaches", { type: "geojson", data: geojson });
 
-      // Glow halo
       map.addLayer({
         id: "beach-glow",
         type: "circle",
@@ -67,7 +69,6 @@ export default function ShorecastMap({ beaches, onSelectBeach }: ShorecastMapPro
         },
       });
 
-      // Main dots
       map.addLayer({
         id: "beach-circles",
         type: "circle",
@@ -81,11 +82,11 @@ export default function ShorecastMap({ beaches, onSelectBeach }: ShorecastMapPro
         },
       });
 
-      // Labels
       map.addLayer({
         id: "beach-labels",
         type: "symbol",
         source: "beaches",
+        minzoom: 6.2,
         layout: {
           "text-field": ["concat", ["get", "name"], "\n", ["to-string", ["get", "score"]], "/100"],
           "text-size": 11,
@@ -99,7 +100,9 @@ export default function ShorecastMap({ beaches, onSelectBeach }: ShorecastMapPro
         },
       });
 
-      // Click handler
+      const picked = selectedRef.current || "";
+      map.setPaintProperty("beach-circles", "circle-stroke-width", ["case", ["==", ["get", "id"], picked], 4, 2]);
+
       map.on("click", "beach-circles", (e) => {
         if (!e.features?.[0]) return;
         const props = e.features[0].properties as Record<string, string | number>;
@@ -144,6 +147,22 @@ export default function ShorecastMap({ beaches, onSelectBeach }: ShorecastMapPro
       }
     };
   }, [initMap]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current as {
+      getLayer?: (id: string) => unknown;
+      setPaintProperty?: (layer: string, prop: string, value: unknown) => void;
+    } | null;
+    if (!map?.getLayer?.("beach-circles") || !map.setPaintProperty) return;
+    const id = selectedId || "";
+    map.setPaintProperty("beach-circles", "circle-stroke-width", ["case", ["==", ["get", "id"], id], 4, 2]);
+    map.setPaintProperty("beach-circles", "circle-radius", [
+      "case",
+      ["==", ["get", "id"], id],
+      12,
+      ["interpolate", ["linear"], ["zoom"], 3, 6, 10, 12],
+    ]);
+  }, [selectedId]);
 
   return <div ref={mapRef} className="w-full h-full" />;
 }

@@ -91,9 +91,11 @@ export default function LiveConditions({ beachId }: { beachId: string }) {
           <div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, score.score))}%`, background: score.color }} />
         </div>
         <p className="text-[10px] mt-2" style={{ color: "var(--c-muted)" }}>
-          {label} for {report.persona}. Not an official advisory and not permission to enter the water. {now.reason}
+          {label} for {report.persona}. Forecast reading, not an observed measurement and not an official advisory. {now.reason}
           {score.missing && score.missing.length > 0 ? ` Missing from this forecast: ${score.missing.join(", ")}.` : ""}
-          {now.wave_period_s != null ? ` Period ${now.wave_period_s}s.` : ""}
+          {now.wave_period_s != null ? ` Period ${now.wave_period_s} s.` : " Period missing."}
+          {now.wave_direction_deg != null ? ` Swell ${now.wave_direction_deg}°.` : " Swell direction missing."}
+          {now.wind_direction_deg != null ? ` Wind ${now.wind_direction_deg}°.` : " Wind direction missing."}
         </p>
       </div>
 

@@ -29,7 +29,9 @@ export interface LiveReport {
     reason: string;
     wave_height_m: number | null;
     wave_period_s: number | null;
+    wave_direction_deg?: number | null;
     wind_speed_kmh: number | null;
+    wind_direction_deg?: number | null;
     uv_index: number | null;
     temperature_c: number | null;
     onshore: boolean | null;

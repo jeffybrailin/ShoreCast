@@ -20,7 +20,9 @@ export default function WeatherPanel({ beachId, onBeachChange }: { beachId: stri
   const current = report && isCurrentReading(report);
   const metrics = current ? [
     ["Waves", reading(report.now.wave_height_m, "m")],
+    ["Period", reading(report.now.wave_period_s, "s")],
     ["Wind", reading(report.now.wind_speed_kmh, "km/h")],
+    ["Weather", reading(report.now.temperature_c, "°C")],
     ["UV index", reading(report.now.uv_index, "")],
   ] : [];
 
@@ -66,6 +68,9 @@ export default function WeatherPanel({ beachId, onBeachChange }: { beachId: stri
               ))}
             </dl>
             <p>Modelled readings, not observed conditions or a swimming clearance.</p>
+            {report.score && (
+              <p>{report.score.label || report.score.category} {report.score.score}/100 for swim. Not an official advisory.</p>
+            )}
           </>
         )}
       </div>

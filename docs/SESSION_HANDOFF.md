@@ -8,6 +8,10 @@ Branch: `main`
 
 Start SHA: `272877f`
 
+## UI pass 2026-12-31
+
+The dashboard opens on the catalog map, search, saved itineraries, and a forecast overview. A live Open-Meteo reading loads only after Check forecast. Catalog colours are labeled as catalog. Empty official feeds stay empty. Chat keeps suggested coastal questions and shows the six-agent sequence from the existing stream. The beach timeline charts the returned forecast hours. Settings lives at `/settings`. Itinerary proposals still wait for Accept or Keep original.
+
 ## What changed
 
 Postgres 16 and Redis 5 run outside the repo. Migration 004 and 005 were applied. The roundtrip test and a process restart passed. Redis uses RESP2. WebSocket auth is a 60-second single-use ticket. Logout deletes the caller's rows. The catalog map popup, Accept, and Keep original were clicked in Playwright. Family outdoor activities can receive a forecast proposal. A development header can refuse Open-Meteo without inventing a score. CI has an e2e job.

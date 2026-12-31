@@ -1,21 +1,21 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ALL_BEACHES, getStates } from "@/lib/beaches-data";
 import BottomNav from "@/components/layout/BottomNav";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import ShorecatLogo from "@/components/ui/ShorecatLogo";
 import AlertBanner from "@/components/dashboard/AlertBanner";
 import WeatherPanel from "@/components/dashboard/WeatherPanel";
+import { PlansStrip } from "@/components/dashboard/OperationsBrief";
 import MapWrapper from "@/components/map/MapWrapper";
 import Link from "next/link";
 import {
   Bot, Compass, Map, ShieldAlert, Search,
-  TrendingUp, Star, X, MapPin
+  CalendarDays, Columns2, Settings, Star, X, MapPin,
 } from "lucide-react";
 
 const STATES = ["All", ...getStates()];
 
-/* ── Score Pill ─────────────────────────────────────── */
 function ScorePill({ score }: { score: number }) {
   const color = score >= 75 ? "#10B981" : score >= 50 ? "#F59E0B" : "#EF4444";
   return (
@@ -29,17 +29,15 @@ function ScorePill({ score }: { score: number }) {
   );
 }
 
-/* ── Beach Card ─────────────────────────────────────── */
 function BeachCard({ beach }: { beach: typeof ALL_BEACHES[0] }) {
   const [imgError, setImgError] = useState(false);
   return (
     <Link href={`/beach/${beach.id}`} className="block group">
       <div
-        className="rounded-[1.5rem] overflow-hidden card-hover"
+        className="rounded-xl overflow-hidden card-hover"
         style={{ background: "var(--c-card-solid)", border: "1px solid var(--c-border)" }}
       >
-        {/* Image */}
-        <div className="relative h-48 overflow-hidden rounded-t-[1.5rem] m-1.5">
+        <div className="relative h-40 overflow-hidden">
           {!imgError ? (
             <img
               src={beach.heroImage}
@@ -58,23 +56,17 @@ function BeachCard({ beach }: { beach: typeof ALL_BEACHES[0] }) {
             </div>
           )}
           <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgba(0,0,0,0.65) 0%, transparent 55%)" }} />
-          
-          {/* Rating badge */}
           <div className="absolute top-3 right-3">
             <div className="glass-sm px-2.5 py-1 rounded-full flex items-center gap-1">
               <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
               <span className="text-[11px] font-bold text-white">{beach.rating.toFixed(1)}</span>
             </div>
           </div>
-
-          {/* Season badge */}
           <div className="absolute top-3 left-3">
             <span className="glass-sm px-2.5 py-1 rounded-full text-[9px] font-bold text-white uppercase tracking-wider">
               {beach.best_season}
             </span>
           </div>
-
-          {/* Name on image */}
           <div className="absolute bottom-0 left-0 right-0 p-4">
             <h3 className="font-bold text-[15px] text-white leading-tight mb-0.5" style={{ fontFamily: "var(--font-display)" }}>
               {beach.name}
@@ -84,8 +76,6 @@ function BeachCard({ beach }: { beach: typeof ALL_BEACHES[0] }) {
             </p>
           </div>
         </div>
-
-        {/* Footer */}
         <div className="px-4 py-3 flex items-center justify-between">
           <ScorePill score={beach.suitability_score} />
           <div className="flex gap-1.5">
@@ -102,10 +92,10 @@ function BeachCard({ beach }: { beach: typeof ALL_BEACHES[0] }) {
   );
 }
 
-/* ── Main Page ──────────────────────────────────────── */
 export default function DashboardPage() {
   const [selectedState, setSelectedState] = useState("All");
   const [search, setSearch] = useState("");
+  const [suggestOpen, setSuggestOpen] = useState(false);
   const [forecastBeachId, setForecastBeachId] = useState("tn_001");
 
   const filtered = useMemo(() => {
@@ -123,118 +113,112 @@ export default function DashboardPage() {
     return list;
   }, [selectedState, search]);
 
+  const suggestions = suggestOpen && search.trim() ? filtered.slice(0, 6) : [];
+
   return (
-    <div className="min-h-screen pb-24 md:pb-0" style={{ background: "var(--c-bg)" }}>
-      <header style={{ background: "var(--c-card-solid)", borderBottom: "1px solid var(--c-border)" }}>
-        <div className="mx-auto max-w-[1600px] px-4 md:px-10 py-3 flex items-center justify-between gap-3">
-          <Link href="/dashboard" className="flex items-center gap-2 font-bold" style={{ color: "var(--c-text)" }}>
-            <ShorecatLogo size={38} /> Shorecast
+    <div className="min-h-screen pb-24 md:pb-8" style={{ background: "var(--c-bg)" }}>
+      <header className="sticky top-0 z-40" style={{ background: "var(--c-card-solid)", borderBottom: "1px solid var(--c-border)" }}>
+        <div className="max-w-[1600px] mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-4">
+          <Link href="/dashboard" className="flex items-center gap-2.5 shrink-0">
+            <ShorecatLogo size={32} />
+            <span className="text-base font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)", color: "var(--c-text)" }}>Shorecast</span>
           </Link>
-          <nav aria-label="Main navigation" className="hidden md:flex items-center flex-wrap gap-3 lg:gap-5 text-sm font-semibold">
+          <nav className="hidden md:flex items-center gap-1" aria-label="Primary">
             {[
               { href: "/dashboard", icon: Map, label: "Dashboard" },
               { href: "/explore", icon: Compass, label: "Explore" },
-              { href: "/compare", icon: TrendingUp, label: "Compare" },
-              { href: "/itinerary", icon: TrendingUp, label: "Plan" },
+              { href: "/compare", icon: Columns2, label: "Compare" },
+              { href: "/itinerary", icon: CalendarDays, label: "Plan" },
               { href: "/emergency", icon: ShieldAlert, label: "Safety" },
             ].map(({ href, icon: Icon, label }) => (
-              <Link key={href} href={href} className="flex items-center gap-1.5 py-2"
+              <Link key={href} href={href} className="flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg min-h-11"
+                style={href === "/dashboard" ? { background: "var(--c-hover)", color: "var(--c-text)" } : { color: "var(--c-muted)" }}
                 aria-current={href === "/dashboard" ? "page" : undefined}>
                 <Icon className="w-4 h-4" aria-hidden="true" /> {label}
               </Link>
             ))}
           </nav>
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <Link href="/chat" className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold min-h-11" style={{ background: "var(--c-text)", color: "var(--c-bg)" }}>
+              <Bot className="w-4 h-4" aria-hidden="true" /> Ask
+            </Link>
+            <Link href="/settings" aria-label="Settings" className="p-2 rounded-lg min-h-11 min-w-11 inline-flex items-center justify-center" style={{ color: "var(--c-muted)" }}>
+              <Settings className="w-4 h-4" />
+            </Link>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 
-      <main className="max-w-[1600px] mx-auto w-full px-4 md:px-10 pt-5 md:pt-8 flex flex-col gap-6 md:gap-8">
-        <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8">
-          <section className="min-w-0 flex flex-col justify-center items-start gap-3 rounded-2xl px-1 lg:px-5 lg:py-8">
-            <p className="text-xs font-bold uppercase tracking-widest" style={{ color: "var(--c-muted)" }}>India&apos;s coastal guide</p>
-            <h1 className="text-3xl md:text-5xl font-bold leading-tight tracking-tight" style={{ fontFamily: "var(--font-display)", color: "var(--c-text)" }}>
-              Plan your next coast day.
-            </h1>
-            <p className="max-w-md text-sm md:text-base leading-relaxed" style={{ color: "var(--c-muted)" }}>
-              Check a modelled forecast or explore the catalog of {ALL_BEACHES.length} destinations before planning your visit.
-            </p>
-            <div className="flex flex-wrap gap-2 text-sm font-semibold">
-              <Link href="/chat" className="inline-flex items-center gap-2 rounded-lg px-3 py-2.5" style={{ background: "#FBBF24", color: "#09090B" }}>
-                <Bot className="w-4 h-4" aria-hidden="true" /> Ask AI planner
-              </Link>
-              <Link href="/compare" className="inline-flex items-center gap-2 rounded-lg px-3 py-2.5" style={{ border: "1px solid var(--c-border)", color: "var(--c-text)" }}>
-                Compare beaches
-              </Link>
+      <main className="max-w-[1600px] mx-auto w-full px-4 md:px-8 py-4 flex flex-col gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(320px,0.72fr)] gap-4 items-start">
+          <div className="order-1 lg:col-start-2 lg:row-start-1 flex flex-col gap-4 min-w-0">
+            <WeatherPanel beachId={forecastBeachId} onBeachChange={setForecastBeachId} />
+            <div className="relative">
+              <div className="flex items-center gap-3 px-4 min-h-12 rounded-xl" style={{ background: "var(--c-card-solid)", border: "1px solid var(--c-border)" }}>
+                <Search className="w-4 h-4 shrink-0" style={{ color: "var(--c-muted)" }} />
+                <input
+                  type="search"
+                  aria-label="Search beaches"
+                  placeholder="Search beaches by name, state, or tag"
+                  value={search}
+                  onChange={(event) => { setSearch(event.target.value); setSuggestOpen(true); }}
+                  onFocus={() => setSuggestOpen(true)}
+                  className="flex-1 text-sm bg-transparent outline-none font-medium py-3"
+                  style={{ color: "var(--c-text)" }}
+                />
+                {search && (
+                  <button type="button" onClick={() => { setSearch(""); setSuggestOpen(false); }} aria-label="Clear search" className="p-2 min-h-11 min-w-11">
+                    <X className="w-4 h-4" style={{ color: "var(--c-muted)" }} />
+                  </button>
+                )}
+              </div>
+              {suggestions.length > 0 && (
+                <ul className="absolute z-20 mt-1 w-full rounded-xl overflow-hidden" style={{ background: "var(--c-card-solid)", border: "1px solid var(--c-border)", boxShadow: "var(--shadow-md)" }}>
+                  {suggestions.map((beach) => (
+                    <li key={beach.id}>
+                      <button type="button" className="w-full text-left px-4 py-2.5 text-sm min-h-11"
+                        onClick={() => { setForecastBeachId(beach.id); setSearch(""); setSuggestOpen(false); }}>
+                        <span style={{ color: "var(--c-text)" }}>{beach.name}</span>
+                        <span style={{ color: "var(--c-muted)" }}> · {beach.state}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          <section className="order-2 lg:col-start-1 lg:row-start-1 rounded-xl overflow-hidden min-w-0" style={{ border: "1px solid var(--c-border)", background: "var(--c-card-solid)" }}>
+            <div className="px-4 py-3 flex items-end justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold" style={{ color: "var(--c-text)" }}>Catalog map</h2>
+                <p className="text-[11px]" style={{ color: "var(--c-muted)" }}>
+                  A pin number is an editorial catalog guide. It is not today&apos;s forecast.
+                </p>
+              </div>
+              <p className="text-[10px] shrink-0 hidden md:block" style={{ color: "var(--c-subtle)" }}>Colour is catalog, not live</p>
+            </div>
+            <div className="h-[280px] sm:h-[420px] lg:h-[560px]">
+              <MapWrapper beaches={ALL_BEACHES} onSelectBeach={setForecastBeachId} selectedId={forecastBeachId} />
             </div>
           </section>
-          <WeatherPanel beachId={forecastBeachId} onBeachChange={setForecastBeachId} />
         </div>
+
+        <PlansStrip />
         <AlertBanner />
 
-        <section id="explore-section" className="rounded-[1.5rem] overflow-hidden" style={{ border: "1px solid var(--c-border)", background: "var(--c-card-solid)" }}>
-          <div className="px-4 py-3">
-            <h2 className="text-sm font-black" style={{ color: "var(--c-text)" }}>Catalog map</h2>
-            <p className="text-[11px]" style={{ color: "var(--c-muted)" }}>
-              A pin number is an editorial catalog guide. It is not today&apos;s forecast.
-            </p>
-          </div>
-          <div className="h-64 md:h-80">
-            <MapWrapper beaches={ALL_BEACHES} onSelectBeach={setForecastBeachId} />
-          </div>
-        </section>
-
-        {/* Mobile Search */}
-        <div className="md:hidden flex items-center gap-3 px-1 py-3 rounded-[1.5rem] shadow-sm"
-          style={{ background: "var(--c-card-solid)", border: "1px solid var(--c-border)" }}>
-          <Search className="w-5 h-5 shrink-0 ml-4" style={{ color: "var(--c-muted)" }} />
-          <input
-            type="text"
-            placeholder="Search beaches, states..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="flex-1 text-[15px] bg-transparent outline-none font-medium"
-            style={{ color: "var(--c-text)" }}
-          />
-          {search && <X className="w-5 h-5 mr-4 cursor-pointer" style={{ color: "var(--c-muted)" }} onClick={() => setSearch("")} />}
-        </div>
-
-        {/* Desktop Search */}
-        <div className="hidden md:flex items-center gap-4">
-          <div className="flex-1 flex items-center gap-3 px-6 py-4 rounded-[1.5rem] shadow-sm transition-all focus-within:ring-2 ring-ocean/20"
-            style={{ background: "var(--c-card-solid)", border: "1px solid var(--c-border)" }}>
-            <Search className="w-5 h-5 shrink-0" style={{ color: "var(--c-muted)" }} />
-            <input
-              type="text"
-              placeholder="Search beaches by name, state, or tag..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="flex-1 text-[16px] bg-transparent outline-none font-medium"
-              style={{ color: "var(--c-text)" }}
-            />
-            {search && (
-              <button onClick={() => setSearch("")} className="p-1 rounded-lg hover:opacity-60 transition-opacity">
-                <X className="w-5 h-5" style={{ color: "var(--c-muted)" }} />
-              </button>
-            )}
-          </div>
-          <Link href="/chat"
-            className="flex items-center gap-2 px-6 py-4 rounded-[1.5rem] text-sm font-bold text-white shadow-md hover:-translate-y-0.5 transition-transform whitespace-nowrap"
-            style={{ background: "linear-gradient(135deg,#F59E0B,#FBBF24)", color: "#09090B" }}>
-            <Bot className="w-5 h-5" /> Ask AI
-          </Link>
-        </div>
-
-        {/* State Filter */}
         <div className="flex flex-col gap-4">
           <p className="text-xs font-bold uppercase tracking-widest ml-1" style={{ color: "var(--c-subtle)" }}>Filter by Region</p>
           <div className="flex gap-3 overflow-x-auto scrollbar-none pb-2 px-1">
             {STATES.map(state => (
               <button
                 key={state}
+                type="button"
                 onClick={() => setSelectedState(state)}
-                className="px-5 py-2.5 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all duration-300 hover:-translate-y-0.5"
+                className="px-5 py-2.5 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 min-h-11"
                 style={selectedState === state
-                  ? { background: "var(--c-text)", color: "var(--c-bg)", boxShadow: "0 8px 20px rgba(0,0,0,0.15)" }
+                  ? { background: "var(--c-text)", color: "var(--c-bg)" }
                   : { background: "var(--c-card-solid)", color: "var(--c-muted)", border: "1px solid var(--c-border)" }
                 }
               >
@@ -244,26 +228,23 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Beach Grid */}
-        <div className="flex flex-col gap-8 pb-16 md:pb-20">
-          <div className="flex items-end justify-between px-1">
-            <h2 className="text-2xl md:text-3xl font-bold tracking-tight"
+        <div className="flex flex-col gap-6 pb-16 md:pb-20">
+          <div className="flex items-end justify-between px-1 gap-3">
+            <h2 className="text-xl font-semibold tracking-tight"
               style={{ fontFamily: "var(--font-display)", color: "var(--c-text)" }}>
               {search ? `Results for "${search}"` : selectedState === "All" ? "All Destinations" : `${selectedState} Beaches`}
             </h2>
-            <span className="text-[12px] font-bold px-4 py-2 rounded-full"
+            <span className="text-[12px] font-bold px-4 py-2 rounded-full shrink-0"
               style={{ background: "var(--c-hover)", color: "var(--c-muted)" }}>
               {filtered.length} found
             </span>
           </div>
 
           {filtered.length === 0 ? (
-            <div className="text-center py-28 rounded-[2rem]" style={{ background: "var(--c-card-solid)", border: "1px solid var(--c-border)" }}>
-              <div className="w-16 h-16 rounded-[1.2rem] flex items-center justify-center mx-auto mb-4" style={{ background: "var(--c-hover)" }}>
-                <Search className="w-8 h-8" style={{ color: "var(--c-muted)" }} />
-              </div>
-              <p className="font-bold text-xl mb-2" style={{ color: "var(--c-text)", fontFamily: "var(--font-display)" }}>No destinations found</p>
-              <p className="text-[15px]" style={{ color: "var(--c-muted)" }}>Try adjusting your search or filter.</p>
+            <div className="text-center py-16 rounded-xl" style={{ background: "var(--c-card-solid)", border: "1px solid var(--c-border)" }}>
+              <Search className="w-8 h-8 mx-auto mb-3" style={{ color: "var(--c-muted)" }} />
+              <p className="font-semibold text-lg mb-1" style={{ color: "var(--c-text)" }}>No destinations found</p>
+              <p className="text-sm" style={{ color: "var(--c-muted)" }}>Try another name, state, or tag.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">

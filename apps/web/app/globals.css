@@ -39,6 +39,11 @@
   --glass-shadow:0 8px 32px rgba(0,0,0,0.04);
   --glass-shadow-inner: inset 0 1px 0 rgba(255,255,255,0.8);
 
+  --c-input:     #FFFFFF;
+  --shadow-sm:   0 1px 2px rgba(0,0,0,0.06);
+  --shadow-md:   0 8px 24px rgba(0,0,0,0.08);
+  --radius-md:   12px;
+
   /* Typography */
   --font-sans:   'Inter', system-ui, sans-serif;
   --font-display:'Plus Jakarta Sans', system-ui, sans-serif;
@@ -58,6 +63,8 @@ html.dark {
   
   --c-ocean:     #38BDF8;
   --c-ocean-2:   #7DD3FC;
+  --c-input:     #09090B;
+  --shadow-md:   0 8px 24px rgba(0,0,0,0.45);
   
   --glass-bg:    rgba(24,24,27,0.5);
   --glass-bg-2:  rgba(24,24,27,0.3);
@@ -181,8 +188,16 @@ html.dark .card-hover:hover {
 .maplibregl-ctrl-attrib { display: none !important; }
 
 /* ── Theme transition ────────────────────────────────── */
-*, *::before, *::after {
-  transition-property: background-color, border-color, color, fill, stroke;
-  transition-duration: 200ms;
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+:focus-visible {
+  outline: 2px solid var(--c-ocean);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

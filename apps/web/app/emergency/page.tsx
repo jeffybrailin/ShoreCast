@@ -152,7 +152,7 @@ export default function EmergencyPage() {
             {TIPS.map((tip, i) => (
               <div key={i} className="rounded-2xl overflow-hidden" style={{ background: "var(--c-card)", border: "1px solid var(--c-border)" }}>
                 <button className="w-full flex items-center justify-between px-4 py-3" onClick={() => setExpandedTip(expandedTip===i ? null : i)}>
-                  <span className="text-sm font-bold" style={{ color: "var(--c-text)" }}>{tip.icon} {tip.title}</span>
+                  <span className="text-sm font-semibold" style={{ color: "var(--c-text)" }}>{tip.title}</span>
                   {expandedTip===i ? <ChevronUp className="w-4 h-4" style={{ color: "var(--c-muted)" }} /> : <ChevronDown className="w-4 h-4" style={{ color: "var(--c-muted)" }} />}
                 </button>
                 {expandedTip===i && (

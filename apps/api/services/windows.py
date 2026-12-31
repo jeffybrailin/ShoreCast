@@ -342,6 +342,7 @@ def build_live_report(beach: dict, marine: dict, weather: dict, persona: str = "
         sea = _reading(marine_h, "sea_level_height_msl", i)
         uv = _reading(weather_h, "uv_index", wi)
         wind = _reading(weather_h, "wind_speed_10m", wi)
+        wind_dir = _reading(weather_h, "wind_direction_10m", wi)
         precip = _reading(weather_h, "precipitation", wi)
         temp = _reading(weather_h, "temperature_2m", wi)
         shore = is_onshore(direction, facing)

@@ -482,7 +482,7 @@ async def _narrate(message: str, draft: str, history: list[dict]) -> str:
         return draft
     prior = "\n".join(f"{turn['role']}: {turn['content'][:400]}" for turn in history[-4:])
     payload = {
-        "model": "llama-3.3-70b-versatile",
+        "model": "openai/gpt-oss-120b",
         "temperature": 0.2,
         "max_tokens": 700,
         "messages": [

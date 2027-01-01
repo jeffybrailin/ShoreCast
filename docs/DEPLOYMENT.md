@@ -34,6 +34,12 @@ Exact blocker: there is no already-authorized free host that stays awake for all
 
 Map tiles are still the MapLibre demo style. Replace that host and keep the attribution before a public launch.
 
+## Disposable stack check
+
+The CI stack job starts an isolated Postgres and Redis, builds the API image and starts the API and a separate worker in production mode. It runs `python smoke_stack.py` inside the image with loopback networking on the Linux runner. The check waits for a current heartbeat, creates two disposable sessions, verifies streamed chat against saved history, sends synthetic notifications via Postgres to test isolation, and deletes both sessions. The job then stops its own database and requires HTTP 503 from readiness. This is local integration evidence only.
+
+Existing volumes are preserved. Legacy migration 001 defines an incompatible `alerts` table. Keep it separate from migrations 003–005. If readiness reports an unavailable operational database, check connectivity and the presence of `alerts.session_id` and `alerts.signature` before routing traffic. Back up existing data before any schema conversion.
+
 ## Checks after a real deploy
 
 Open the frontend URL, `GET /api/health`, `GET /api/ready`, one chat reply, one live beach, one compare, and a socket that receives only that session's alert. Record the URLs in `PROJECT_STATUS.md` only after those succeed.

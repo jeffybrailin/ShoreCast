@@ -42,6 +42,26 @@ jobs:
           DATABASE_URL: postgresql://shorecast:shorecast_secret@localhost:5432/shorecast
         run: pytest -q
 
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and exercise disposable API and worker containers
+        run: |
+          set -euo pipefail
+          trap 'docker compose down -v --remove-orphans' EXIT
+          docker compose up -d --wait db redis
+          docker compose build api
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          api=$(docker compose run -d --no-deps --service-ports -e APP_ENV=production -e JWT_SECRET api)
+          docker compose run -d --no-deps -e APP_ENV=production -e JWT_SECRET api python -m workers.sentinel
+          docker run --rm --network host \
+            -e DATABASE_URL=postgresql://shorecast:shorecast_secret@127.0.0.1:5432/shorecast \
+            "$(docker inspect --format '{{.Image}}' "$api")" python smoke_stack.py
+          docker compose stop db
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/ready)" = 503
+
   web:
     runs-on: ubuntu-latest
     defaults:
